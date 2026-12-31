@@ -24,7 +24,7 @@ if (action === "seed") {
   );
 }
 
-const result = spawnSync("corepack", ["pnpm", "exec", "supabase", ...args], {
+const result = spawnSync("npx", ["supabase", ...args], {
   stdio: "inherit",
 });
 

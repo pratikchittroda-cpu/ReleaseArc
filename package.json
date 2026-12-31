@@ -2,14 +2,21 @@
   "name": "releasearc",
   "version": "0.0.0",
   "private": true,
-  "packageManager": "pnpm@10.12.1",
+  "workspaces": [
+    "packages/domain",
+    "packages/integrations",
+    "packages/ui",
+    "apps/web",
+    "apps/vscode-extension"
+  ],
   "engines": {
     "node": ">=22.14.0 <23",
-    "pnpm": ">=10.12.1 <11"
+    "npm": ">=10"
   },
   "scripts": {
-    "dev": "corepack pnpm --filter @releasearc/web dev",
-    "build": "corepack pnpm run workspace:check && corepack pnpm --recursive run build",
+    "dev": "npm run dev --workspace @releasearc/web",
+    "build": "npm run workspace:check && npm run build --workspaces",
+    "build:web": "npm run build --workspace @releasearc/domain --workspace @releasearc/integrations --workspace @releasearc/ui --workspace @releasearc/web",
     "docker:build": "docker build --tag releasearc:local .",
     "docker:run": "docker run --rm --publish ${RELEASEARC_PORT:-${PROJECTPULSE_PORT:-8080}}:8080 releasearc:local",
     "supabase:start": "node ./scripts/supabase.mjs start",
@@ -17,34 +24,34 @@
     "supabase:status": "node ./scripts/supabase.mjs status",
     "supabase:reset": "node ./scripts/supabase.mjs reset",
     "supabase:seed": "node ./scripts/supabase.mjs seed",
-    "realtime:setup": "corepack pnpm exec supabase status -o env > .realtime-status.env && node ./scripts/realtime-test-setup.mjs",
-    "test": "corepack pnpm run quality",
+    "realtime:setup": "supabase status -o env > .realtime-status.env && node ./scripts/realtime-test-setup.mjs",
+    "test": "npm run quality",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:db": "node ./scripts/test-database.mjs",
     "test:api": "vitest run --config vitest.api.config.ts",
     "test:realtime": "vitest run --config vitest.api.config.ts tests/realtime.integration.ts",
-    "test:workspaces": "corepack pnpm --recursive run test",
-    "quality": "corepack pnpm run workspace:check && corepack pnpm run typecheck && corepack pnpm run lint && corepack pnpm run format:check && corepack pnpm run build && corepack pnpm run test:unit && corepack pnpm run test:workspaces",
-    "lint": "corepack pnpm run workspace:check && eslint . && corepack pnpm --recursive run lint",
+    "test:workspaces": "npm run test --workspaces",
+    "quality": "npm run workspace:check && npm run typecheck && npm run lint && npm run format:check && npm run build && npm run test:unit && npm run test:workspaces",
+    "lint": "npm run workspace:check && eslint . && npm run lint --workspaces",
     "format": "prettier --write \"package.json\" \"tsconfig.base.json\" \"eslint.config.mjs\" \"vitest*.config.ts\" \".prettierrc.json\" \"apps/**/*.{css,html,json,mjs,ts,tsx}\" \"packages/**/*.{css,json,mjs,ts,tsx}\" \"scripts/**/*.mjs\" \"supabase/functions/**/*.ts\" \"tests/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"package.json\" \"tsconfig.base.json\" \"eslint.config.mjs\" \"vitest*.config.ts\" \".prettierrc.json\" \"apps/**/*.{css,html,json,mjs,ts,tsx}\" \"packages/**/*.{css,json,mjs,ts,tsx}\" \"scripts/**/*.mjs\" \"supabase/functions/**/*.ts\" \"tests/**/*.{ts,tsx}\"",
-    "typecheck": "corepack pnpm run workspace:check && corepack pnpm --recursive run typecheck",
+    "typecheck": "npm run workspace:check && npm run typecheck --workspaces",
     "bootstrap:test": "node ./scripts/check-bootstrap.mjs",
     "workspace:check": "node ./scripts/check-workspaces.mjs"
   },
   "devDependencies": {
-    "@eslint/js": "9.20.0",
+    "@eslint/js": "9.39.5",
     "@testing-library/react": "16.1.0",
-    "eslint": "9.20.1",
+    "eslint": "9.39.5",
     "globals": "15.15.0",
-    "jsdom": "25.0.1",
+    "jsdom": "29.1.1",
     "lucide-react": "0.468.0",
     "prettier": "3.5.3",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "react-router-dom": "7.6.2",
+    "react-router-dom": "7.18.8",
     "supabase": "2.121.0",
-    "typescript-eslint": "8.46.3",
-    "vitest": "3.2.4"
+    "typescript-eslint": "8.79.0",
+    "vitest": "4.1.12"
   }
 }

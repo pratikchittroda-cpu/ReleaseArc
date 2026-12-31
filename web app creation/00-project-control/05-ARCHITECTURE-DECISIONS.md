@@ -3,7 +3,7 @@
 ## Runtime and package management
 
 - Node.js 22 LTS is the pinned runtime.
-- pnpm is the package manager because the project contains a web app, an extension, and shared packages.
+- npm (with npm workspaces) is the package manager because the project contains a web app, an extension, and shared packages.
 - A lockfile is mandatory.
 - Dependencies are installed from the project manifest and lockfile.
 

@@ -19,8 +19,8 @@ and the explicit consent state; it must remain within the privacy contract in
 ## Development
 
 ```sh
-corepack pnpm --filter releasearc-vscode-extension build
-corepack pnpm --filter releasearc-vscode-extension package
+npm run build --workspace releasearc-vscode-extension
+npm run package --workspace releasearc-vscode-extension
 ```
 
 Use the checked-in launch configuration in `.vscode/launch.json` to launch an

@@ -4,7 +4,7 @@
     {
       "label": "ReleaseArc: build extension",
       "type": "shell",
-      "command": "corepack pnpm run build",
+      "command": "npm run build",
       "options": {
         "cwd": "${workspaceFolder}"
       },

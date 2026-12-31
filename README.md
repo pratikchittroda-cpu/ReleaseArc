@@ -12,7 +12,6 @@ before starting a task.
 ```text
 apps/
   web/                  Web application workspace (@releasearc/web)
-  video/                Remotion launch-video workspace (@releasearc/video)
   vscode-extension/     VS Code/Cursor extension workspace (releasearc-vscode-extension)
 packages/
   domain/               Shared domain types and contracts (@releasearc/domain)
@@ -24,13 +23,12 @@ web app creation/       Dependency-aware implementation backlog
 
 Each workspace has a private package manifest, a strict TypeScript configuration,
 and build, test, lint, and typecheck scripts. The web workspace imports the
-shared `@releasearc/domain` package through the pnpm workspace reference.
+shared `@releasearc/domain` package through npm workspaces.
 
 ## Prerequisites
 
 - Node.js `22.14.0`, the version pinned in [`.nvmrc`](.nvmrc)
-- Corepack, distributed with Node.js, to provide the pnpm version pinned in
-  [`package.json`](package.json)
+- npm 10 or newer, which comes with Node.js
 
 No globally installed project dependency is required.
 
@@ -39,13 +37,13 @@ No globally installed project dependency is required.
 From the repository root, install exactly from the committed lockfile:
 
 ```sh
-corepack pnpm install --frozen-lockfile
-corepack pnpm run build
+npm ci
+npm run build
 ```
 
 The first build compiles the shared packages used by the web development server.
-Use `corepack pnpm` for every command; a separate global `pnpm` or `nvm` install
-is not required when the pinned Node runtime and Corepack are available.
+Use npm for every command. Add or update dependencies with `npm install`, and
+commit the resulting `package-lock.json`.
 
 ## Bootstrap validation
 
@@ -58,12 +56,12 @@ make test
 `make test` runs the complete offline quality pipeline: workspace validation,
 strict typechecking, ESLint, Prettier validation, all workspace builds, the
 Vitest smoke suite, and workspace checks. A failure exits non-zero and the
-workspace name is included in recursive pnpm output.
+workspace name is included in the npm output.
 
 The workspace readiness check is also available:
 
 ```sh
-corepack pnpm run workspace:check
+npm run workspace:check
 ```
 
 The check validates all five package names and their shared quality scripts.
@@ -73,23 +71,23 @@ The check validates all five package names and their shared quality scripts.
 Run the complete workspace commands from the repository root:
 
 ```sh
-corepack pnpm run dev
-corepack pnpm run build
-corepack pnpm run test
-corepack pnpm run lint
-corepack pnpm run typecheck
-corepack pnpm run format:check
+npm run dev
+npm run build
+npm run test
+npm run lint
+npm run typecheck
+npm run format:check
 ```
 
-To target one workspace, use its package name with pnpm's filter syntax:
+To target one workspace, use its package name with `--workspace`:
 
 ```sh
-corepack pnpm --filter @releasearc/web build
-corepack pnpm --filter @releasearc/domain typecheck
+npm run build --workspace @releasearc/web
+npm run typecheck --workspace @releasearc/domain
 ```
 
 The web development entry point is the React/Vite shell on the Vite default
-port (`5173`). Use `corepack pnpm --filter @releasearc/web preview` to serve
+port (`5173`). Use `npm run preview --workspace @releasearc/web` to serve
 the production build locally.
 
 Shared interface primitives live in `@releasearc/ui`. Import components such
@@ -205,6 +203,11 @@ source event, linked to the relevant task, and support individual or mark-all
 read state. Realtime delivery is supplemented by unread retrieval after a
 reconnect or channel failure.
 
+Open **Activity** at `/app/activity` to watch GitHub pull requests, reviews, CI
+checks, commits, deployments, and releases for the selected project. New events
+appear through Supabase Realtime; while the connection is down the page checks
+every 30 seconds. The dashboard and project health counts update the same way.
+
 Developer presence is available through the project-scoped Presence controller
 and `ActiveDevelopers` UI primitive. It expires after 45 seconds without an
 update, redacts file metadata, shares no source content, and remains hidden when
@@ -216,10 +219,10 @@ Start Docker and local Supabase, apply migrations, and create a repeatable
 two-user workspace with real tasks, memberships, and local password accounts:
 
 ```sh
-corepack pnpm run supabase:start
-corepack pnpm exec supabase migration up --local
-corepack pnpm run realtime:setup
-corepack pnpm run dev
+npm run supabase:start
+npx supabase migration up --local
+npm run realtime:setup
+npm run dev
 ```
 
 `realtime:setup` writes the local-only `.env.local` and
@@ -242,7 +245,7 @@ Use the `LIVE` project to test:
 Run the authenticated real-database Realtime verification directly with:
 
 ```sh
-corepack pnpm run test:realtime
+npm run test:realtime
 ```
 
 That test uses two real local Supabase Auth sessions, Postgres RPCs/triggers,
@@ -257,10 +260,10 @@ test-only configuration, so an existing local `.env` does not change its results
 For real database/API checks, start local Supabase and apply pending migrations:
 
 ```sh
-corepack pnpm run supabase:start
-corepack pnpm exec supabase migration up --local
-corepack pnpm run test:db
-corepack pnpm run test:api
+npm run supabase:start
+npx supabase migration up --local
+npm run test:db
+npm run test:api
 ```
 
 `test:db` checks RLS, history atomicity, rollback, dependency graph validation,
@@ -298,7 +301,7 @@ Start local Supabase using the commands below, then fill the two public
 that root file for both development and production builds. Start the app with:
 
 ```sh
-corepack pnpm run dev
+npm run dev
 ```
 
 The Vite server listens on `http://localhost:5173`. The browser configuration
@@ -308,9 +311,9 @@ defaults point to `http://127.0.0.1:54321`.
 The offline quality checks do not require Docker:
 
 ```sh
-pnpm run typecheck
-pnpm run lint
-pnpm test
+npm run typecheck
+npm run lint
+npm test
 ```
 
 Docker is only needed for the optional local Supabase integration environment
@@ -322,11 +325,11 @@ ReleaseArc's first GitHub integration uses a public Supabase Edge Function and
 does not require Docker. The hosted migration and function are deployed with:
 
 ```sh
-corepack pnpm exec supabase db push --linked --yes
-corepack pnpm exec supabase functions deploy github-webhook \
+npx supabase db push --linked --yes
+npx supabase functions deploy github-webhook \
   --project-ref lpjloicqfekgtwqzzdow \
   --use-api --no-verify-jwt --yes
-corepack pnpm exec supabase functions deploy github-connect \
+npx supabase functions deploy github-connect \
   --project-ref lpjloicqfekgtwqzzdow \
   --use-api --yes
 ```
@@ -337,7 +340,7 @@ intend to rotate both sides together:
 
 ```sh
 GITHUB_WEBHOOK_SECRET="$(openssl rand -hex 32)"
-corepack pnpm exec supabase secrets set \
+npx supabase secrets set \
   --project-ref lpjloicqfekgtwqzzdow \
   GITHUB_WEBHOOK_SECRET="$GITHUB_WEBHOOK_SECRET"
 ```
@@ -348,7 +351,17 @@ repair the webhook, register the repository, and configure the delivery events
 without exposing the webhook secret to the browser. If the account was signed in
 with a magic link, ReleaseArc first offers to connect the GitHub identity.
 
-If the automatic connection is unavailable, the manual fallback is:
+GitHub repository rows are created only by the authenticated edge function after
+GitHub confirms repository administration access. The database rejects direct
+browser inserts for `provider = 'github'`, stores GitHub's numeric repository ID,
+and resolves webhook deliveries by that ID rather than by a user-supplied URL.
+
+Repositories connected before that ID existed show **Reconnect needed**. Their
+new events are ignored until someone reconnects them. When releasing this change,
+apply the migrations first, deploy both functions and the web app, then reconnect
+each repository.
+
+For an already verified repository record, the manual webhook fallback is:
 
 1. Use the displayed `/functions/v1/github-webhook` endpoint.
 2. Set content type to `application/json`.
@@ -397,30 +410,30 @@ image has installed its dependencies:
 
 ```sh
 docker build --target build --tag releasearc:check .
-docker run --rm --network none releasearc:check pnpm test
+docker run --rm --network none releasearc:check npm test
 ```
 
 ### Local Supabase prerequisites
 
-The Supabase CLI is pinned in the root dev dependencies, so Corepack can run it
+The Supabase CLI is pinned in the root dev dependencies, so `npx` can run it
 without a global install. Docker Desktop (or a Docker-compatible daemon) is
 the only system prerequisite. From the repository root:
 
 ```sh
-corepack pnpm install --frozen-lockfile
-corepack pnpm run supabase:start
-corepack pnpm run supabase:status
+npm ci
+npm run supabase:start
+npm run supabase:status
 ```
 
 For an existing local database, apply only pending migrations with
-`corepack pnpm exec supabase migration up --local`. To deliberately erase local
+`npx supabase migration up --local`. To deliberately erase local
 data and apply the deterministic seed, use:
 
 ```sh
-corepack pnpm run supabase:reset
+npm run supabase:reset
 ```
 
-Stop the local stack with `corepack pnpm run supabase:stop`. The local API is
+Stop the local stack with `npm run supabase:stop`. The local API is
 available at `http://127.0.0.1:54321`, Studio at `http://127.0.0.1:54323`,
 Postgres at `127.0.0.1:54322`, and the local email inbox at
 `http://127.0.0.1:54324`.
@@ -436,12 +449,18 @@ inventory.
 
 The web app uses Supabase Auth for magic links and optional GitHub OAuth. Set
 the two `VITE_SUPABASE_*` variables in an untracked `.env` file, using the
-publishable key printed by `corepack pnpm run supabase:status` for local work.
+publishable key printed by `npm run supabase:status` for local work.
 The callback route is `/auth/callback`; sessions persist in browser storage,
 refresh automatically, and are cleared by sign-out. Service-role credentials
 are never exposed to the browser. The web app has no separate signup screen:
 users return to the same browser and are sent directly to the workspace while
 their persisted session remains valid.
+
+GitHub sign-in is controlled by `VITE_GITHUB_AUTH_ENABLED`. Keep it `false`
+until the GitHub provider is configured in Supabase Auth; enable it only after
+the provider callback and repository permissions are ready. Connecting GitHub to an
+account that signed in by magic link also requires **Manual linking** to be
+enabled in Supabase Auth.
 
 Authenticated member and activity views use privacy-scoped display profiles, so
 people are shown by name instead of internal user IDs. Names come from account
@@ -464,8 +483,10 @@ and deployment commands are introduced by the foundation tasks:
 ## Runtime and package manager
 
 - Node.js 22 LTS is pinned by `.nvmrc` and constrained by the `engines` field.
-- pnpm is pinned by the `packageManager` field.
-- `pnpm-workspace.yaml` defines the `apps/*` and `packages/*` workspace globs.
+- npm 10 or newer is required by the `engines` field, and `package-lock.json`
+  pins every dependency.
+- The `workspaces` field in `package.json` lists each package. npm builds them in
+  that order, so keep shared packages ahead of the apps that use them.
 
 ## Security and local configuration
 

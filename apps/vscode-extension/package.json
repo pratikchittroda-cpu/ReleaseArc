@@ -60,17 +60,17 @@
   "scripts": {
     "dev": "node ../../scripts/workspace-dev.mjs releasearc-vscode-extension",
     "build": "tsc -p tsconfig.json",
-    "package": "corepack pnpm run build && corepack pnpm exec vsce package --no-dependencies --out releasearc.vsix",
+    "package": "npm run build && vsce package --no-dependencies --out releasearc.vsix",
     "test": "node ../../scripts/check-workspace-package.mjs releasearc-vscode-extension",
     "lint": "node ../../scripts/check-workspace-package.mjs releasearc-vscode-extension lint",
     "typecheck": "tsc -b tsconfig.json"
   },
   "dependencies": {
-    "@releasearc/domain": "workspace:*"
+    "@releasearc/domain": "*"
   },
   "devDependencies": {
     "@types/vscode": "1.96.0",
-    "@vscode/vsce": "3.2.2",
+    "@vscode/vsce": "4.1.1",
     "typescript": "5.8.3"
   }
 }
