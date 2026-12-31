@@ -80,6 +80,12 @@ function numberAt(value: unknown, key: string) {
   return number(value[key]);
 }
 
+// GitHub sends object IDs as JSON numbers; accept strings for safety.
+function idAt(value: unknown, key: string) {
+  const id = numberAt(value, key);
+  return id === undefined ? stringAt(value, key) : String(id);
+}
+
 function uniqueTaskKeys(values: Array<string | undefined>) {
   const matches = new Set<string>();
   for (const value of values) {
@@ -248,8 +254,11 @@ export function normalizeGithubEvent(
 
   if (normalizedName === "check_run") {
     const checkRun = recordAt(payload, "check_run");
-    const headBranch = stringAt(checkRun, "head_branch");
-    const externalId = stringAt(checkRun, "id");
+    const headBranch = stringAt(
+      recordAt(checkRun, "check_suite"),
+      "head_branch",
+    );
+    const externalId = idAt(checkRun, "id");
     if (!checkRun || !externalId) return [];
     return [
       {
@@ -273,7 +282,7 @@ export function normalizeGithubEvent(
   if (normalizedName === "deployment_status") {
     const deploymentStatus = recordAt(payload, "deployment_status");
     const deployment = recordAt(payload, "deployment");
-    const externalId = stringAt(deploymentStatus, "id");
+    const externalId = idAt(deploymentStatus, "id");
     if (!deploymentStatus || !externalId) return [];
     const ref = stringAt(deployment, "ref") ?? stringAt(deployment, "sha");
     return [
@@ -295,7 +304,7 @@ export function normalizeGithubEvent(
   if (normalizedName === "release") {
     const release = recordAt(payload, "release");
     const tagName = stringAt(release, "tag_name");
-    const externalId = stringAt(release, "id");
+    const externalId = idAt(release, "id");
     if (!release || !externalId) return [];
     return [
       {

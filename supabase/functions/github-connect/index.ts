@@ -265,16 +265,89 @@ Deno.serve(async (request) => {
     );
   }
   const repositoryPayload = (await repositoryResponse.json()) as unknown;
+  const githubRepositoryId = numberAt(repositoryPayload, "id");
   const repositoryName = textAt(repositoryPayload, "name");
   const repositoryFullName = textAt(repositoryPayload, "full_name");
   const repositoryHtmlUrl = textAt(repositoryPayload, "html_url");
   const defaultBranch = textAt(repositoryPayload, "default_branch") ?? "main";
-  if (!repositoryName || !repositoryFullName || !repositoryHtmlUrl) {
+  const permissions = isRecord(repositoryPayload)
+    ? repositoryPayload.permissions
+    : undefined;
+  if (
+    !repositoryName ||
+    !repositoryFullName ||
+    !repositoryHtmlUrl ||
+    githubRepositoryId === undefined ||
+    !Number.isSafeInteger(githubRepositoryId) ||
+    githubRepositoryId <= 0
+  ) {
     return jsonResponse(
       request,
       { error: "GitHub returned incomplete repository metadata." },
       502,
     );
+  }
+  if (!isRecord(permissions) || permissions.admin !== true) {
+    return jsonResponse(
+      request,
+      {
+        error:
+          "Your GitHub account must have repository administration access to connect this repository.",
+      },
+      403,
+    );
+  }
+
+  const { data: existingByGithubId, error: existingByGithubIdError } =
+    await admin
+      .from("repositories")
+      .select("id, organization_id, project_id, github_repository_id, url")
+      .eq("github_repository_id", githubRepositoryId)
+      .maybeSingle();
+  if (existingByGithubIdError) {
+    return jsonResponse(
+      request,
+      { error: "Could not verify the GitHub repository registration." },
+      500,
+    );
+  }
+  if (
+    existingByGithubId &&
+    (existingByGithubId.organization_id !== project.organization_id ||
+      existingByGithubId.project_id !== project.id)
+  ) {
+    return jsonResponse(
+      request,
+      {
+        error:
+          "This GitHub repository is already connected to another project.",
+      },
+      409,
+    );
+  }
+
+  let existingRepository = existingByGithubId;
+  if (!existingRepository) {
+    const { data: projectRepositories, error: projectRepositoriesError } =
+      await admin
+        .from("repositories")
+        .select("id, organization_id, project_id, github_repository_id, url")
+        .eq("organization_id", project.organization_id)
+        .eq("project_id", project.id)
+        .eq("provider", "github");
+    if (projectRepositoriesError) {
+      return jsonResponse(
+        request,
+        { error: "Could not verify the GitHub repository registration." },
+        500,
+      );
+    }
+    existingRepository =
+      (projectRepositories ?? []).find(
+        (candidate) =>
+          normalizeRepositoryUrl(candidate.url) ===
+          normalizeRepositoryUrl(repositoryHtmlUrl),
+      ) ?? null;
   }
 
   const hookEndpoint = webhookUrl();
@@ -361,21 +434,28 @@ Deno.serve(async (request) => {
     hookCreated = true;
   }
 
-  const { data: repository, error: repositoryError } = await userClient
-    .from("repositories")
-    .upsert(
-      {
-        default_branch: defaultBranch,
-        name: repositoryName,
-        organization_id: project.organization_id,
-        project_id: project.id,
-        provider: "github",
-        url: repositoryHtmlUrl,
-      },
-      { onConflict: "project_id,url" },
-    )
-    .select("id, name, provider, url, default_branch")
-    .single();
+  const repositoryInput = {
+    default_branch: defaultBranch,
+    github_repository_id: githubRepositoryId,
+    name: repositoryName,
+    organization_id: project.organization_id,
+    project_id: project.id,
+    provider: "github",
+    url: repositoryHtmlUrl,
+  };
+  const repositoryResult = existingRepository
+    ? await admin
+        .from("repositories")
+        .update(repositoryInput)
+        .eq("id", existingRepository.id)
+        .select("id, name, provider, url, default_branch, github_repository_id")
+        .single()
+    : await admin
+        .from("repositories")
+        .insert(repositoryInput)
+        .select("id, name, provider, url, default_branch, github_repository_id")
+        .single();
+  const { data: repository, error: repositoryError } = repositoryResult;
 
   if (repositoryError || !repository) {
     if (hookCreated && hookId !== undefined) {
@@ -387,8 +467,13 @@ Deno.serve(async (request) => {
     }
     return jsonResponse(
       request,
-      { error: "Webhook connected, but the repository could not be saved." },
-      500,
+      {
+        error:
+          repositoryError?.code === "23505"
+            ? "This GitHub repository is already connected to another project."
+            : "Webhook connected, but the repository could not be saved.",
+      },
+      repositoryError?.code === "23505" ? 409 : 500,
     );
   }
 

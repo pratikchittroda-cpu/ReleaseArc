@@ -5,6 +5,10 @@ const functionSource = readFileSync(
   "supabase/functions/github-webhook/index.ts",
   "utf8",
 );
+const normalizeSource = readFileSync(
+  "supabase/functions/github-webhook/normalize.ts",
+  "utf8",
+);
 
 describe("GitHub webhook function contract", () => {
   it("verifies signatures before resolving repositories or persisting events", () => {
@@ -21,6 +25,16 @@ describe("GitHub webhook function contract", () => {
     expect(functionSource).not.toContain("console.log(rawPayload");
     expect(functionSource).not.toContain("console.error(rawPayload");
     expect(functionSource).toContain("repository_not_registered");
+    expect(functionSource).toContain("repository_id_missing");
+  });
+
+  it("resolves deliveries by GitHub's immutable repository ID", () => {
+    expect(functionSource).toContain('numberAt(repositoryPayload, "id")');
+    expect(functionSource).toContain(
+      '.eq("github_repository_id", githubRepositoryId)',
+    );
+    expect(functionSource).not.toContain("normalizeRepositoryUrl");
+    expect(functionSource).not.toContain("limit(1000)");
   });
 
   it("normalizes the delivery events required by the first release", () => {
@@ -32,7 +46,7 @@ describe("GitHub webhook function contract", () => {
       "deployment_status",
       "release",
     ]) {
-      expect(functionSource).toContain(`eventName === "${eventName}"`);
+      expect(normalizeSource).toContain(`eventName === "${eventName}"`);
     }
   });
 });

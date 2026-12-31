@@ -67,7 +67,7 @@ Auth/PostgREST, including same-organization private projects and removed members
 Migrations `20261021000000_backlog_sprints.sql` and
 `20261021010000_cycle_snapshots_and_carryover.sql` add sprint lifecycle,
 membership accounting, snapshots, and a scoped `cycle_events` ledger. Apply both
-with `corepack pnpm exec supabase migration up --local`; neither migration
+with `npx supabase migration up --local`; neither migration
 requires resetting existing data.
 
 Authenticated project writers use `manage_cycle` for create/edit/start/pause/
