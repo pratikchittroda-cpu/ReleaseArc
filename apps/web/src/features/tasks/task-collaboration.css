@@ -27,7 +27,7 @@
 .task-comment-item,
 .task-checklist-list li,
 .task-attachment-list li {
-  border-bottom: 1px solid var(--line, #e2e8f0);
+  border-bottom: 1px solid var(--line);
   padding-bottom: 0.8rem;
 }
 
@@ -49,8 +49,8 @@
 }
 
 .task-comment-meta {
-  color: var(--ink-soft, #687080);
-  font-size: 0.78rem;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
   justify-content: flex-start;
 }
 
@@ -67,7 +67,7 @@
 .task-comment-form,
 .task-checklist-form,
 .task-attachment-input {
-  border-top: 1px solid var(--line, #e2e8f0);
+  border-top: 1px solid var(--line);
   display: grid;
   gap: 0.8rem;
   margin-top: 1rem;
@@ -81,8 +81,8 @@
 }
 
 .task-mention-picker legend {
-  color: var(--ink-soft, #687080);
-  font-size: 0.78rem;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
   font-weight: 700;
   margin-bottom: 0.4rem;
 }
@@ -116,9 +116,9 @@
 }
 
 .task-attachment-list small {
-  color: var(--ink-soft, #687080);
+  color: var(--ink-soft);
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.84rem;
   margin-top: 0.25rem;
   overflow-wrap: anywhere;
 }
@@ -133,4 +133,14 @@
   .task-collaboration-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* File inputs have a wide intrinsic size; let them shrink on small screens. */
+.task-collaboration :is(form, .pp-field, input) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.task-collaboration form {
+  grid-template-columns: minmax(0, 1fr);
 }

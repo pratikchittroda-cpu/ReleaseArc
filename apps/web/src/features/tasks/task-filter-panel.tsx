@@ -1,14 +1,8 @@
 import { useEffect, useState } from "react";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Input,
-} from "@releasearc/ui";
+import { Button, Card, CardContent, Input } from "@releasearc/ui";
 
+import { displayNameFor } from "../../app/user-directory.js";
+import { useUserDirectory } from "../../app/use-user-directory.js";
 import type { TaskScope } from "./task-repository.js";
 import {
   emptyTaskFilters,
@@ -43,123 +37,133 @@ export function TaskFilterPanel({
   savedViewRepository = savedTaskViewRepository,
   scope,
 }: TaskFilterPanelProps) {
+  const userDirectory = useUserDirectory(options.assignees.map(({ id }) => id));
+  const activeFilters = Object.entries(filters).filter(
+    ([key, value]) =>
+      key !== "query" && value !== emptyTaskFilters[key as keyof TaskFilters],
+  ).length;
+  const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
+
   return (
     <Card aria-label="Task filters" className="task-filter-card">
-      <CardHeader>
-        <div className="task-filter-heading">
-          <div>
-            <CardTitle>Search and filters</CardTitle>
-            <CardDescription>
-              Search keys, titles, descriptions, labels, and any connected
-              branch or pull-request metadata.
-            </CardDescription>
-          </div>
-          <Button
-            disabled={disabled || !hasActiveTaskFilters(filters)}
-            onClick={onClear}
-            size="sm"
-            variant="ghost"
-          >
-            Clear filters
-          </Button>
-        </div>
-      </CardHeader>
       <CardContent>
-        <div aria-label="Task filter controls" className="task-filters">
+        <div className="task-search">
           <Input
             disabled={disabled}
             label="Find tasks"
             onChange={(event) => onChange({ query: event.target.value })}
             placeholder="Key, title, description, label, branch, or PR"
+            type="search"
             value={filters.query}
           />
-          <FilterSelect
-            disabled={disabled}
-            label="Status"
-            onChange={(value) => onChange({ status: value })}
-            options={options.statuses.map(({ label, status }) => ({
-              label,
-              value: status,
-            }))}
-            value={filters.status}
-          />
-          <FilterSelect
-            disabled={disabled}
-            label="Priority"
-            onChange={(value) =>
-              onChange({ priority: value as TaskFilters["priority"] })
-            }
-            options={priorities.map((priority) => ({
-              label: priority.charAt(0).toUpperCase() + priority.slice(1),
-              value: priority,
-            }))}
-            value={filters.priority}
-          />
-          <FilterSelect
-            disabled={disabled}
-            label="Assignee"
-            onChange={(value) => onChange({ assigneeId: value })}
-            options={[
-              { label: "Unassigned", value: "unassigned" },
-              ...options.assignees.map(({ id, label }) => ({
-                label: label ?? id,
-                value: id,
-              })),
-            ]}
-            value={filters.assigneeId}
-          />
-          <FilterSelect
-            ariaLabel="Filter by sprint"
-            disabled={disabled}
-            label="Sprint"
-            onChange={(value) => onChange({ sprintId: value })}
-            options={[
-              { label: "Backlog", value: "backlog" },
-              ...options.sprints.map(({ id, label, status }) => ({
-                label: status ? `${label} · ${status}` : label,
-                value: id,
-              })),
-            ]}
-            value={filters.sprintId}
-          />
-          <FilterSelect
-            disabled={disabled}
-            label="Team"
-            onChange={(value) => onChange({ teamId: value })}
-            options={[
-              { label: "Unassigned", value: "unassigned" },
-              ...options.teams.map(({ id, label }) => ({ label, value: id })),
-            ]}
-            value={filters.teamId}
-          />
-          <FilterSelect
-            disabled={disabled}
-            label="Label"
-            onChange={(value) => onChange({ label: value })}
-            options={options.labels.map((label) => ({
-              label,
-              value: label,
-            }))}
-            value={filters.label}
-          />
-          <label className="task-archive-toggle">
-            <input
-              checked={filters.includeArchived}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange({ includeArchived: event.target.checked })
-              }
-              type="checkbox"
-            />
-            Show archived tasks
-          </label>
+          <Button
+            disabled={disabled || !hasActiveTaskFilters(filters)}
+            onClick={onClear}
+            variant="ghost"
+          >
+            Clear filters
+          </Button>
         </div>
-        <SavedViewsPanel
-          filters={filters}
-          onApply={(next) => onChange(next)}
-          repository={savedViewRepository}
-          scope={scope}
-        />
+        <details
+          className="task-filter-more"
+          onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
+          open={filtersOpen}
+        >
+          <summary>
+            Filters and saved views
+            {activeFilters ? (
+              <span className="task-filter-count">{activeFilters} active</span>
+            ) : null}
+          </summary>
+          <div aria-label="Task filter controls" className="task-filters">
+            <FilterSelect
+              disabled={disabled}
+              label="Status"
+              onChange={(value) => onChange({ status: value })}
+              options={options.statuses.map(({ label, status }) => ({
+                label,
+                value: status,
+              }))}
+              value={filters.status}
+            />
+            <FilterSelect
+              disabled={disabled}
+              label="Priority"
+              onChange={(value) =>
+                onChange({ priority: value as TaskFilters["priority"] })
+              }
+              options={priorities.map((priority) => ({
+                label: priority.charAt(0).toUpperCase() + priority.slice(1),
+                value: priority,
+              }))}
+              value={filters.priority}
+            />
+            <FilterSelect
+              disabled={disabled}
+              label="Assignee"
+              onChange={(value) => onChange({ assigneeId: value })}
+              options={[
+                { label: "Unassigned", value: "unassigned" },
+                ...options.assignees.map(({ id, label }) => ({
+                  label: label ?? displayNameFor(id, userDirectory),
+                  value: id,
+                })),
+              ]}
+              value={filters.assigneeId}
+            />
+            <FilterSelect
+              ariaLabel="Filter by sprint"
+              disabled={disabled}
+              label="Sprint"
+              onChange={(value) => onChange({ sprintId: value })}
+              options={[
+                { label: "Backlog", value: "backlog" },
+                ...options.sprints.map(({ id, label, status }) => ({
+                  label: status ? `${label} · ${status}` : label,
+                  value: id,
+                })),
+              ]}
+              value={filters.sprintId}
+            />
+            <FilterSelect
+              disabled={disabled}
+              label="Team"
+              onChange={(value) => onChange({ teamId: value })}
+              options={[
+                { label: "Unassigned", value: "unassigned" },
+                ...options.teams.map(({ id, label }) => ({ label, value: id })),
+              ]}
+              value={filters.teamId}
+            />
+            <FilterSelect
+              disabled={disabled}
+              label="Label"
+              onChange={(value) => onChange({ label: value })}
+              options={options.labels.map((label) => ({
+                label,
+                value: label,
+              }))}
+              value={filters.label}
+            />
+            <label className="task-archive-toggle">
+              <input
+                checked={filters.includeArchived}
+                disabled={disabled}
+                onChange={(event) =>
+                  onChange({ includeArchived: event.target.checked })
+                }
+                type="checkbox"
+              />
+              Show archived tasks
+            </label>
+          </div>
+          <SavedViewsPanel
+            filters={filters}
+            onApply={(next) => onChange(next)}
+            repository={savedViewRepository}
+            scope={scope}
+          />
+        </details>
       </CardContent>
     </Card>
   );

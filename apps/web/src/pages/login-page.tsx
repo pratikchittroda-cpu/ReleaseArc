@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Github as GithubLogo } from "lucide-react";
 
+import { punches, TicketDrawing } from "../app/ticket.js";
 import { useAuth } from "../app/auth-context.js";
 
 interface LoginLocationState {
@@ -13,6 +15,7 @@ export function LoginPage() {
     demoModeEnabled,
     enterDemoMode,
     error: authError,
+    githubAuthEnabled,
     isDemoMode,
     localTestAccounts,
     requestMagicLink,
@@ -68,29 +71,48 @@ export function LoginPage() {
   return (
     <section className="auth-card auth-card-wide" aria-labelledby="login-title">
       <div className="auth-card-intro">
-        <p className="eyebrow">Welcome back</p>
-        <h1 id="login-title">Bring your delivery signal together.</h1>
-        <p className="muted">
-          Sign in to keep planning, activity, and delivery health in one calm
-          workspace. There is no separate signup screen; use your work email to
-          receive a secure one-time sign-in link.
+        <svg
+          aria-hidden="true"
+          className="auth-arc"
+          fill="none"
+          viewBox="0 0 700 460"
+        >
+          <path className="auth-track" d="M70 460A280 340 0 0 1 630 460" />
+          <path className="auth-scale" d="M30 460A320 380 0 0 1 670 460" />
+          {[
+            [94, 316],
+            [186, 193],
+            [350, 120],
+            [514, 193],
+            [606, 316],
+          ].map(([x, y], index) => (
+            <g
+              key={index}
+              transform={`translate(${(x ?? 0) - 13} ${(y ?? 0) - 13}) scale(1.08)`}
+            >
+              <path className="punch" d={punches[index]?.d} />
+            </g>
+          ))}
+          <g transform="translate(350 120) scale(1.2)">
+            <TicketDrawing
+              code="PULSE-42"
+              progress={{ cleared: 2, now: 2 }}
+              title="Retry payments"
+            />
+          </g>
+        </svg>
+        <h1 id="login-title">Pick up where the work is.</h1>
+        <p>
+          Your tasks, reviews, checks and releases are waiting in one place.
         </p>
-        <div className="auth-value-list" aria-label="ReleaseArc benefits">
-          <span>
-            <i aria-hidden="true">01</i>Plan work with context
-          </span>
-          <span>
-            <i aria-hidden="true">02</i>Spot delivery drift early
-          </span>
-          <span>
-            <i aria-hidden="true">03</i>Keep teams moving together
-          </span>
-        </div>
       </div>
       <div className="auth-card-form">
         <div className="auth-form-heading">
-          <span className="auth-form-kicker">Workspace access</span>
-          <strong>Sign in to ReleaseArc</strong>
+          <h2>Sign in to ReleaseArc</h2>
+          <p>
+            We’ll email you a one-time link. There is no separate signup screen:
+            new here? Use the same form.
+          </p>
         </div>
         {state?.error || authError ? (
           <p className="auth-error" role="alert">
@@ -107,6 +129,7 @@ export function LoginPage() {
             <label htmlFor="email">Work email</label>
             <input
               autoComplete="email"
+              className="pp-input"
               id="email"
               name="email"
               onChange={(event) => setEmail(event.target.value)}
@@ -121,20 +144,25 @@ export function LoginPage() {
             disabled={isPending}
             type="submit"
           >
-            {isPending ? "Sending secure link…" : "Send magic link"}
+            {isPending ? "Sending link…" : "Send magic link"}
           </button>
         </form>
-        <div className="auth-divider" aria-hidden="true">
-          <span>or</span>
-        </div>
-        <button
-          className="button button-secondary auth-provider-button"
-          disabled={isPending}
-          onClick={handleGithubSignIn}
-          type="button"
-        >
-          Continue with GitHub
-        </button>
+        {githubAuthEnabled ? (
+          <>
+            <div className="auth-divider" aria-hidden="true">
+              <span>or</span>
+            </div>
+            <button
+              className="button button-secondary auth-provider-button"
+              disabled={isPending}
+              onClick={handleGithubSignIn}
+              type="button"
+            >
+              <GithubLogo aria-hidden="true" size={18} />
+              Continue with GitHub
+            </button>
+          </>
+        ) : null}
         {demoModeEnabled ? (
           <div className="demo-access-panel">
             <div>
@@ -177,7 +205,7 @@ export function LoginPage() {
           </div>
         ) : null}
         <p className="muted auth-return-link">
-          <Link to="/">Return to the public home page</Link>
+          <Link to="/">Back to the home page</Link>
         </p>
       </div>
     </section>

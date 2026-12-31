@@ -1,4 +1,6 @@
-import { ReleaseArcMark } from "./brand.js";
+import type { CSSProperties } from "react";
+
+import { punches, PunchShape } from "./ticket.js";
 
 interface LoadingStateProps {
   message?: string;
@@ -11,20 +13,17 @@ export function LoadingState({
 }: LoadingStateProps) {
   return (
     <section className="state-card" role="status" aria-live="polite">
-      <div className="loading-signal" aria-hidden="true">
-        <span className="loading-signal-ring loading-signal-ring-outer" />
-        <span className="loading-signal-ring loading-signal-ring-middle" />
-        <span className="loading-signal-ring loading-signal-ring-inner" />
-        <span className="loading-signal-sweep" />
-        <span className="loading-signal-node loading-signal-node-one" />
-        <span className="loading-signal-node loading-signal-node-two" />
-        <span className="loading-signal-node loading-signal-node-three" />
-        <span className="loading-signal-mark">
-          <ReleaseArcMark size={42} />
-        </span>
+      <div aria-hidden="true" className="loading-punches">
+        {punches.map(({ label }, index) => (
+          <span
+            key={label}
+            style={{ "--wait": `${index * 90}ms` } as CSSProperties}
+          >
+            <PunchShape index={index} size={28} />
+          </span>
+        ))}
       </div>
       <div>
-        <p className="eyebrow">Please wait</p>
         <h1>{title}</h1>
         <p className="muted">{message}</p>
       </div>

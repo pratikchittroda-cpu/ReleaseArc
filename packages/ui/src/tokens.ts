@@ -7,15 +7,15 @@ export type StatusTone =
 
 export const designTokens = {
   colors: {
-    accent: "#2563eb",
-    danger: "#dc2626",
-    neutral: "#64748b",
-    success: "#16a34a",
-    warning: "#d97706",
+    accent: "#167058",
+    danger: "#c93b1d",
+    neutral: "#52665f",
+    success: "#4c7411",
+    warning: "#7a4d00",
   },
   radii: {
-    card: "1rem",
-    control: "0.7rem",
+    card: "1.25rem",
+    control: "0.65rem",
     pill: "999px",
   },
 } as const;

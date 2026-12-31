@@ -12,6 +12,8 @@ import {
   PageLayout,
   PriorityBadge,
 } from "@releasearc/ui";
+import { StageLabel } from "../../app/ticket.js";
+import { statusLabel } from "../tasks/task-filters.js";
 import { taskDetailPath } from "../tasks/task-detail-repository.js";
 import {
   buildTaskFilterOptions,
@@ -146,10 +148,21 @@ function BacklogContent({
       description="Plan work, preserve the initial commitment, and carry unfinished tasks into the next sprint."
       actions={
         <div className="project-actions">
-          <Link to="/app/tasks">Task list</Link>
-          <Link to="/app/board">Board</Link>
+          <Link
+            className="button button-secondary button-small"
+            to="/app/tasks"
+          >
+            Task list
+          </Link>
+          <Link
+            className="button button-secondary button-small"
+            to="/app/board"
+          >
+            Board
+          </Link>
           <Button
             disabled={isLoading || isSaving}
+            size="sm"
             variant="secondary"
             onClick={() => {
               setMessage(null);
@@ -502,7 +515,7 @@ function SnapshotTasks({
             {task.key} · {task.title}
           </Link>
           <span>
-            {task.status} ·{" "}
+            {statusLabel(task.status)} ·{" "}
             {task.estimate === null ? "Unestimated" : points(task.estimate)}
           </span>
         </li>
@@ -617,7 +630,7 @@ function PlanningTaskRow({
         </Link>
         <div className="planning-task-badges">
           <PriorityBadge priority={task.priority} />
-          <Badge>{task.status}</Badge>
+          <StageLabel status={task.status} />
         </div>
       </div>
       <div className="planning-task-controls">

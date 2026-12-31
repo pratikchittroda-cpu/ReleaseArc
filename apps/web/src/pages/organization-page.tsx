@@ -499,33 +499,6 @@ export function OrganizationPage() {
           {organizationContextError}
         </p>
       ) : null}
-      <Card>
-        <CardHeader>
-          <CardTitle>Join an organization</CardTitle>
-          <CardDescription>
-            Paste an invitation code from an organization administrator to join
-            their workspace.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="organization-form compact-form">
-            <Input
-              hint="Invitation codes start with PP-"
-              label="Invitation code"
-              onChange={(event) =>
-                setJoinCode(event.target.value.toUpperCase())
-              }
-              value={joinCode}
-            />
-            <Button
-              disabled={isBusy || !joinCode.trim()}
-              onClick={() => void joinOrganization()}
-            >
-              Join organization
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
       {inviteCode ? (
         <Card>
           <CardHeader>
@@ -540,13 +513,43 @@ export function OrganizationPage() {
           </CardContent>
         </Card>
       ) : null}
-      {organizations.length === 0 ? (
+      <div className="organization-start">
         <Card>
           <CardHeader>
-            <CardTitle>Create your first organization</CardTitle>
+            <CardTitle>Join an organization</CardTitle>
             <CardDescription>
-              Organization creation also creates your owner membership in one
-              server-side transaction.
+              Paste an invitation code from an organization administrator to
+              join their workspace.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="organization-form compact-form">
+              <Input
+                hint="Invitation codes start with PP-"
+                label="Invitation code"
+                onChange={(event) =>
+                  setJoinCode(event.target.value.toUpperCase())
+                }
+                value={joinCode}
+              />
+              <Button
+                disabled={isBusy || !joinCode.trim()}
+                onClick={() => void joinOrganization()}
+              >
+                Join organization
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {organizations.length === 0
+                ? "Create your first organization"
+                : "Create another organization"}
+            </CardTitle>
+            <CardDescription>
+              You become its owner and can invite the rest of your team.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -581,7 +584,8 @@ export function OrganizationPage() {
             </div>
           </CardContent>
         </Card>
-      ) : (
+      </div>
+      {organizations.length > 0 ? (
         <div className="organization-grid">
           <Card>
             <CardHeader>
@@ -762,7 +766,7 @@ export function OrganizationPage() {
             <CardHeader>
               <CardTitle>Members</CardTitle>
               <CardDescription>
-                Roles are enforced by PostgreSQL RLS, not only by this UI.
+                Roles decide what each person can see and change.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -932,7 +936,7 @@ export function OrganizationPage() {
             </CardContent>
           </Card>
         </div>
-      )}
+      ) : null}
     </PageLayout>
   );
 }

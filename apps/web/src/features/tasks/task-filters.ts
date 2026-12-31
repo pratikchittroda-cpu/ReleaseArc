@@ -184,7 +184,7 @@ function uniqueById<T extends { id: string }>(items: T[]) {
   });
 }
 
-function statusLabel(status: string) {
+export function statusLabel(status: string) {
   return status
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

@@ -10,6 +10,9 @@ import {
 } from "@releasearc/ui";
 import type { TaskPriority } from "@releasearc/domain";
 
+import { StatusPunch } from "../../app/ticket.js";
+import { displayNameFor } from "../../app/user-directory.js";
+import { useUserDirectory } from "../../app/use-user-directory.js";
 import { taskDetailPath } from "../tasks/task-detail-repository.js";
 import {
   buildTaskFilterOptions,
@@ -90,16 +93,6 @@ export function filterKanbanTasks(
   return filterTaskRecords(tasks, filters as Partial<TaskFilters>);
 }
 
-function statusTone(status: string) {
-  if (status === "completed" || status === "ready_to_merge")
-    return "success" as const;
-  if (status === "blocked") return "danger" as const;
-  if (status === "in_progress") return "accent" as const;
-  if (status === "in_review" || status === "changes_requested")
-    return "warning" as const;
-  return "neutral" as const;
-}
-
 function taskMatchesStatus(task: TaskRecord, status: string) {
   return task.status === status;
 }
@@ -114,7 +107,9 @@ function KanbanCard({
   scope,
   task,
   dependency,
+  assigneeName,
 }: {
+  assigneeName: string;
   canWrite: boolean;
   isMoving: boolean;
   onDragEnd: () => void;
@@ -126,7 +121,6 @@ function KanbanCard({
   dependency?: TaskDependencySummary;
 }) {
   const draggable = canWrite && !task.archivedAt && !isMoving;
-  const status = options.statuses.find(({ status }) => status === task.status);
 
   return (
     <article
@@ -143,12 +137,9 @@ function KanbanCard({
             <Link to={taskDetailPath(scope, task.id)}>{task.title}</Link>
           </h3>
         </div>
-        <Badge tone={statusTone(task.status)}>
-          {status?.label ?? statusLabel(task.status)}
-        </Badge>
+        <PriorityBadge priority={task.priority} />
       </div>
       <div className="kanban-card-badges">
-        <PriorityBadge priority={task.priority} />
         {task.archivedAt ? <Badge>Archived</Badge> : null}
         {dependency?.blockerCount ? (
           <Badge tone={dependency.hasCriticalBlocker ? "danger" : "warning"}>
@@ -163,7 +154,7 @@ function KanbanCard({
       <dl className="kanban-card-metadata">
         <div>
           <dt>Assignee</dt>
-          <dd>{task.assigneeId ?? "Unassigned"}</dd>
+          <dd>{assigneeName}</dd>
         </div>
         <div>
           <dt>Estimate</dt>
@@ -177,6 +168,7 @@ function KanbanCard({
           ))}
         </div>
       ) : null}
+      <div aria-hidden="true" className="ticket-tear" />
       <details className="kanban-card-details">
         <summary>More details</summary>
         <p>{task.description || "No description yet."}</p>
@@ -250,6 +242,9 @@ export function KanbanBoard({
     () => buildTaskFilterOptions(tasks, options),
     [options, tasks],
   );
+  const userDirectory = useUserDirectory(
+    tasks.map(({ assigneeId }) => assigneeId),
+  );
   const filteredTasks = useMemo(
     () => filterKanbanTasks(tasks, filters),
     [filters, tasks],
@@ -311,8 +306,7 @@ export function KanbanBoard({
           </Button>
         </div>
       }
-      description="Move work through the configured workflow and keep delivery state visible."
-      eyebrow={`${scope.projectKey} flow`}
+      description="Drag a card to its next stage. Everyone on the project sees it move."
       title="Kanban board"
     >
       {mutationError || error ? (
@@ -368,6 +362,7 @@ export function KanbanBoard({
               <section
                 aria-labelledby={headingId}
                 className={`kanban-column${dragOverStatus === column.status ? " kanban-column-drop-target" : ""}`}
+                data-status={column.status}
                 key={column.status}
                 onDragEnter={() => canWrite && setDragOverStatus(column.status)}
                 onDragLeave={(event) => {
@@ -381,18 +376,16 @@ export function KanbanBoard({
               >
                 <header className="kanban-column-header">
                   <div>
-                    <h2 id={headingId}>{column.label}</h2>
-                    <p>
-                      {column.tasks.length}{" "}
-                      {column.tasks.length === 1 ? "task" : "tasks"}
+                    <h2 id={headingId}>
+                      <StatusPunch status={column.status} />
+                      {column.label}
+                    </h2>
+                    <p
+                      title={`${wipCount} work in progress, no limit set for this stage`}
+                    >
+                      WIP {wipCount}
                     </p>
                   </div>
-                  <Badge
-                    tone={wipCount > 0 ? "accent" : "neutral"}
-                    aria-label={`${wipCount} work in progress tasks; no configured limit`}
-                  >
-                    WIP {wipCount} · no limit
-                  </Badge>
                 </header>
                 <div
                   aria-label={`${column.label} tasks`}
@@ -402,6 +395,11 @@ export function KanbanBoard({
                   {column.tasks.length ? (
                     column.tasks.map((task) => (
                       <KanbanCard
+                        assigneeName={displayNameFor(
+                          task.assigneeId,
+                          userDirectory,
+                          task.assigneeId ? undefined : "Unassigned",
+                        )}
                         canWrite={canWrite}
                         isMoving={isMoving || movingTaskId === task.id}
                         key={task.id}

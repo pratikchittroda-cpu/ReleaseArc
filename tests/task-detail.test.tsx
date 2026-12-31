@@ -45,8 +45,9 @@ function setup(detail = taskDetailFixture()) {
     <MemoryRouter>
       <TaskDetailWorkspace
         address={nextAddress}
-        repository={repository}
         eventsRepository={eventsRepository}
+        repository={repository}
+        realtimeSubscription={null}
       />
     </MemoryRouter>
   );
