@@ -16,6 +16,8 @@ import "./story.css";
 
 const HOLD_MS = 900;
 const ASK_BEAT = 5;
+/** Copies of the first ticket that blur it as it moves. */
+const TRAIL_COPIES = 4;
 
 /** What the ticket shows at each beat. */
 const ticketAt = [
@@ -136,14 +138,19 @@ function HoldButton({
   );
 }
 
-function StoryCard(ticket: ComponentProps<typeof TicketDrawing>) {
+function StoryCard({
+  copies = 0,
+  ...ticket
+}: ComponentProps<typeof TicketDrawing> & { copies?: number }) {
   return (
     <div className="story-card" data-card>
-      <div>
-        <svg viewBox="-124 -58 248 116">
-          <TicketDrawing {...ticket} />
-        </svg>
-      </div>
+      {Array.from({ length: copies + 1 }, (_, index) => (
+        <div data-copy={index ? "" : undefined} key={index}>
+          <svg viewBox="-124 -58 248 116">
+            <TicketDrawing {...ticket} />
+          </svg>
+        </div>
+      ))}
     </div>
   );
 }
@@ -186,7 +193,12 @@ export function Story() {
       <div className="story-stage" data-night data-stage>
         <canvas aria-hidden="true" className="story-sky" />
         <div aria-hidden="true" className="story-space" data-space>
-          <StoryCard code={code} progress={progress} title="Retry payments" />
+          <StoryCard
+            code={code}
+            copies={TRAIL_COPIES}
+            progress={progress}
+            title="Retry payments"
+          />
           {waiting.map(([waitingCode, title]) => (
             <StoryCard
               code={waitingCode}
