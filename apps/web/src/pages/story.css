@@ -59,6 +59,23 @@
   width: 100%;
 }
 
+/* Copies that trail the ticket while it moves. */
+.story-card > [data-copy] {
+  inset: 0;
+  position: absolute;
+  visibility: hidden;
+  will-change: transform;
+}
+
+.story-card > [data-copy] svg {
+  filter: none;
+}
+
+/* Too fine to see in motion, and the slowest part to draw. */
+.story-card > [data-copy] .ticket-drawing-engraving {
+  display: none;
+}
+
 .story-words {
   align-content: center;
   display: grid;

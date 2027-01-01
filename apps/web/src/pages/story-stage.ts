@@ -1,6 +1,6 @@
 import { type RefObject, useEffect } from "react";
 
-import { createSmear, prefersStillness } from "../app/motion.js";
+import { createTrail, prefersStillness } from "../app/motion.js";
 import { createSky } from "./story-sky.js";
 
 export const LAST_BEAT = 7;
@@ -174,7 +174,9 @@ export function useStoryStage(
     const cards = [...stage.querySelectorAll<HTMLElement>("[data-card]")].map(
       (element) => ({
         element,
-        smear: createSmear(element.firstElementChild as HTMLElement),
+        trail: createTrail([
+          ...element.querySelectorAll<HTMLElement>("[data-copy]"),
+        ]),
         x: NaN,
         y: NaN,
       }),
@@ -201,7 +203,7 @@ export function useStoryStage(
       last = now;
       const wanted = wantedBeat();
       if (Number.isNaN(beat)) beat = wanted;
-      beat += (wanted - beat) * (1 - Math.exp(-elapsed * 9));
+      beat += (wanted - beat) * (1 - Math.exp(-elapsed * 14));
       if (Math.abs(wanted - beat) < 0.0005) beat = wanted;
       pointer.atX += (pointer.x - pointer.atX) * (1 - Math.exp(-elapsed * 6));
       pointer.atY += (pointer.y - pointer.atY) * (1 - Math.exp(-elapsed * 6));
@@ -260,7 +262,7 @@ export function useStoryStage(
         card.element.style.visibility = opacity < 0.01 ? "hidden" : "visible";
         card.element.style.transform = `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${at.z.toFixed(0)}px) rotateX(${(at.rx - pointer.atY * tilt).toFixed(2)}deg) rotateY(${(at.ry + pointer.atX * tilt).toFixed(2)}deg) rotateZ(${(at.rz + float * 0.6).toFixed(2)}deg) scale(${(fit * (at.scale + (index ? 0 : held * 0.05))).toFixed(3)})`;
         if (!Number.isNaN(card.x) && opacity > 0.01) {
-          card.smear.set((x - card.x) / elapsed, (y - card.y) / elapsed);
+          card.trail.set((x - card.x) / elapsed, (y - card.y) / elapsed);
         }
         card.x = x;
         card.y = y;
@@ -298,7 +300,7 @@ export function useStoryStage(
       cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener("pointermove", onPointer);
-      for (const { smear } of cards) smear.clear();
+      for (const { trail } of cards) trail.clear();
     };
   }, [charge, onBeat, root]);
 }

@@ -11,6 +11,9 @@ const SHUTTER = 0.0075;
 const MOST_BLUR = 22;
 const SVG = "http://www.w3.org/2000/svg";
 
+/** Safari draws SVG filters on the processor, too slowly to change each frame. */
+const isSmearSlow = typeof window !== "undefined" && "GestureEvent" in window;
+
 let defs: SVGSVGElement | null = null;
 let filterCount = 0;
 
@@ -65,7 +68,7 @@ export function createSmear(element: HTMLElement | SVGElement) {
         Math.min(MOST_BLUR, Math.abs(speed) * SHUTTER);
       const x = amount(speedX);
       const y = amount(speedY);
-      if (Math.max(x, y) < 0.4) {
+      if (isSmearSlow || Math.max(x, y) < 0.4) {
         if (filter) clear();
         return;
       }
@@ -75,6 +78,49 @@ export function createSmear(element: HTMLElement | SVGElement) {
       shown = next;
       blur?.setAttribute("stdDeviation", next);
       element.style.filter = `url(#${filter!.id})`;
+    },
+  };
+}
+
+/** How far apart the first and last copies of a trail may be, in pixels. */
+const LONGEST_TRAIL = 32;
+
+/**
+ * Motion blur for something large that moves for a long time. Faint copies are
+ * spread along its path, and only ever moved, so no browser has to redraw them.
+ */
+export function createTrail(copies: readonly HTMLElement[]) {
+  let isShown = false;
+
+  function clear() {
+    for (const copy of copies) copy.style.visibility = "hidden";
+    isShown = false;
+  }
+
+  // Each copy is fainter than the one below it, so that all count the same.
+  for (const [index, copy] of copies.entries()) {
+    copy.style.opacity = (1 / (index + 2)).toFixed(3);
+  }
+  clear();
+
+  return {
+    clear,
+    set(speedX: number, speedY = 0) {
+      const speed = Math.hypot(speedX, speedY);
+      const length = Math.min(LONGEST_TRAIL, speed * SHUTTER * 3);
+      if (length < 1.5) {
+        if (isShown) clear();
+        return;
+      }
+      for (const [index, copy] of copies.entries()) {
+        // Alternate sides, so the trail is centred on the element itself.
+        const side = index % 2 ? -1 : 1;
+        const along =
+          ((side * (Math.floor(index / 2) + 1)) / copies.length) * length;
+        copy.style.transform = `translate(${((speedX / speed) * along).toFixed(1)}px, ${((speedY / speed) * along).toFixed(1)}px)`;
+        if (!isShown) copy.style.visibility = "visible";
+      }
+      isShown = true;
     },
   };
 }
