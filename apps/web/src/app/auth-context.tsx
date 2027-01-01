@@ -29,6 +29,8 @@ const DEMO_AUTH_STORAGE_KEY = "releasearc.demo-auth";
 const LEGACY_DEMO_AUTH_STORAGE_KEY = "projectpulse.demo-auth";
 
 export const demoModeEnabled = import.meta.env.DEV;
+export const githubAuthEnabled =
+  (import.meta.env.VITE_GITHUB_AUTH_ENABLED as string | undefined) === "true";
 
 export const localRealtimeTestAccounts: readonly LocalRealtimeTestAccount[] =
   demoModeEnabled
@@ -64,6 +66,7 @@ interface AuthContextValue {
   error: string | null;
   enterDemoMode: () => void;
   isConfigured: boolean;
+  githubAuthEnabled: boolean;
   isDemoMode: boolean;
   localTestAccounts: readonly LocalRealtimeTestAccount[];
   linkGithubIdentity: () => Promise<{ error: string | null }>;
@@ -274,13 +277,21 @@ export function AuthProvider({
       return { error: message };
     }
 
-    const { error: authError } = await client.auth.linkIdentity({
+    const credentials = {
       options: {
         redirectTo: callbackUrl("/app/projects"),
         scopes: "repo",
       },
       provider: "github",
-    });
+    } as const;
+    // Supabase rejects linking an identity twice, and it does not keep the
+    // GitHub token after a refresh. Linked users authorize again instead.
+    const isLinked = session?.user.identities?.some(
+      ({ provider }) => provider === "github",
+    );
+    const { error: authError } = isLinked
+      ? await client.auth.signInWithOAuth(credentials)
+      : await client.auth.linkIdentity(credentials);
 
     if (authError) {
       const message = authErrorMessage(authError);
@@ -289,7 +300,7 @@ export function AuthProvider({
     }
 
     return { error: null };
-  }, [client]);
+  }, [client, session]);
 
   const signInWithPassword = useCallback(
     async (email: string, password: string) => {
@@ -351,6 +362,7 @@ export function AuthProvider({
       error,
       enterDemoMode,
       isConfigured: supabaseAuthConfig.isConfigured,
+      githubAuthEnabled,
       isDemoMode,
       localTestAccounts: localRealtimeTestAccounts,
       linkGithubIdentity,

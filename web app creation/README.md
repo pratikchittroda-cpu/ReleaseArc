@@ -48,7 +48,7 @@ Create PULSE-1
 ## Technology defaults
 
 - Node.js 22 LTS
-- pnpm workspace
+- npm workspaces
 - React 19 and Vite
 - TypeScript
 - Tailwind CSS and Lucide icons

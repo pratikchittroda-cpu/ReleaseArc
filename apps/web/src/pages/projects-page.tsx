@@ -18,6 +18,7 @@ import { supabase, supabaseAuthConfig } from "../app/auth-client.js";
 import { useAuth } from "../app/auth-context.js";
 import { useOrganization } from "../app/organization-context.js";
 import { useProject } from "../app/project-context.js";
+import { subscribeToProject } from "../features/activity/project-realtime.js";
 import {
   displayNameFor,
   loadUserDirectory,
@@ -32,6 +33,7 @@ interface TeamSummary {
 
 interface RepositorySummary {
   defaultBranch: string;
+  githubVerified: boolean;
   id: string;
   name: string;
   provider: "github" | "gitlab" | "other";
@@ -78,6 +80,26 @@ const emptyRepository = {
 };
 
 const projectKeyPattern = /^[A-Z][A-Z0-9]{1,9}$/;
+
+const PENDING_REPOSITORY_KEY = "releasearc.pending-github-repository";
+
+function storePendingRepositoryUrl(url: string) {
+  try {
+    window.sessionStorage.setItem(PENDING_REPOSITORY_KEY, url);
+  } catch {
+    // The URL can be typed again if storage is unavailable.
+  }
+}
+
+function takePendingRepositoryUrl() {
+  try {
+    const url = window.sessionStorage.getItem(PENDING_REPOSITORY_KEY);
+    window.sessionStorage.removeItem(PENDING_REPOSITORY_KEY);
+    return url;
+  } catch {
+    return null;
+  }
+}
 
 function githubProviderToken(session: Session | null) {
   return (session as (Session & { provider_token?: string }) | null)
@@ -127,7 +149,7 @@ async function edgeFunctionErrorMessage(
 }
 
 export function ProjectsPage() {
-  const { linkGithubIdentity, session, status } = useAuth();
+  const { githubAuthEnabled, linkGithubIdentity, session, status } = useAuth();
   const { selectedOrganization, selectedOrganizationId } = useOrganization();
   const {
     error: projectContextError,
@@ -227,7 +249,7 @@ export function ProjectsPage() {
     ] = await Promise.all([
       supabase
         .from("repositories")
-        .select("id, name, provider, url, default_branch")
+        .select("id, name, provider, url, default_branch, github_repository_id")
         .eq("organization_id", selectedOrganizationId)
         .eq("project_id", projectId)
         .order("name"),
@@ -266,6 +288,7 @@ export function ProjectsPage() {
     setRepositories(
       (repositoryData ?? []).map((repository) => ({
         defaultBranch: repository.default_branch as string,
+        githubVerified: repository.github_repository_id !== null,
         id: repository.id as string,
         name: repository.name as string,
         provider: repository.provider as RepositorySummary["provider"],
@@ -365,9 +388,33 @@ export function ProjectsPage() {
     setGithubConnectionState("idle");
   }, [project.id]);
 
+  const loadProjectDetailsRef = useRef(loadProjectDetails);
+  loadProjectDetailsRef.current = loadProjectDetails;
+
   useEffect(() => {
     void loadProjectDetails(project.id);
   }, [project.id, selectedOrganizationId]);
+
+  useEffect(() => {
+    if (!hasRealProject) return undefined;
+    return subscribeToProject(project.id, ["delivery_objects"], {
+      onChange: () => void loadProjectDetailsRef.current(project.id),
+    });
+  }, [hasRealProject, project.id]);
+
+  // GitHub authorization leaves the page, so restore the URL being connected.
+  useEffect(() => {
+    if (!githubAuthEnabled) return;
+    const pendingUrl = takePendingRepositoryUrl();
+    if (pendingUrl) {
+      setRepositoryForm({
+        ...emptyRepository,
+        provider: "github",
+        url: pendingUrl,
+      });
+      setMessage("GitHub authorized. Select Connect GitHub to finish.");
+    }
+  }, [githubAuthEnabled]);
 
   async function createProject() {
     if (!selectedOrganizationId || !canAdministerOrganization) {
@@ -474,6 +521,12 @@ export function ProjectsPage() {
     if (!selectedOrganizationId || !hasRealProject) {
       return;
     }
+    if (repositoryForm.provider === "github") {
+      setError(
+        "GitHub repositories must be connected through GitHub so ReleaseArc can verify repository access.",
+      );
+      return;
+    }
     if (!repositoryForm.name.trim()) {
       setError("Repository name is required.");
       return;
@@ -527,15 +580,23 @@ export function ProjectsPage() {
     } = await supabase.auth.getSession();
     const providerToken = githubProviderToken(currentSession ?? session);
     if (!providerToken) {
+      if (!githubAuthEnabled) {
+        setIsBusy(false);
+        setGithubConnectionState("idle");
+        setError(
+          "GitHub sign-in is not enabled for this ReleaseArc installation. Ask its administrator to turn it on.",
+        );
+        return;
+      }
+      storePendingRepositoryUrl(repositoryUrl.trim());
       const result = await linkGithubIdentity();
       setIsBusy(false);
       setGithubConnectionState("idle");
       if (result.error) {
+        takePendingRepositoryUrl();
         setError(result.error);
       } else {
-        setMessage(
-          "Connect GitHub in the browser, then return to Projects to finish the automatic setup.",
-        );
+        setMessage("Opening GitHub to authorize repository access…");
       }
       return;
     }
@@ -557,7 +618,7 @@ export function ProjectsPage() {
       setError(
         await edgeFunctionErrorMessage(
           connectionError,
-          "GitHub could not be connected automatically. Use the manual setup below.",
+          "GitHub could not be connected. Try again.",
         ),
       );
       return;
@@ -921,10 +982,16 @@ export function ProjectsPage() {
                         context.
                       </CardDescription>
                     </div>
-                    <Badge tone={githubRepository ? "success" : "warning"}>
-                      {githubRepository
-                        ? "Repository ready"
-                        : "Needs repository"}
+                    <Badge
+                      tone={
+                        githubRepository?.githubVerified ? "success" : "warning"
+                      }
+                    >
+                      {!githubRepository
+                        ? "Needs repository"
+                        : githubRepository.githubVerified
+                          ? "Connected"
+                          : "Reconnect needed"}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -934,8 +1001,9 @@ export function ProjectsPage() {
                       <div className="github-setup-copy">
                         <strong>{githubRepository.name}</strong>
                         <span>
-                          ReleaseArc can register this repository and create or
-                          repair its GitHub webhook automatically.
+                          {githubRepository.githubVerified
+                            ? "GitHub events for this repository appear in Activity."
+                            : "Reconnect this repository so ReleaseArc can verify it. New GitHub events are ignored until then."}
                         </span>
                       </div>
                       <div className="github-auto-connect">
@@ -951,53 +1019,64 @@ export function ProjectsPage() {
                               : "Use your connected GitHub account to finish this setup without copying secrets or opening repository settings."}
                           </span>
                         </div>
-                        <Button
-                          disabled={isBusy}
-                          onClick={() =>
-                            void connectGithubRepository(githubRepository.url)
-                          }
-                          size="sm"
-                        >
-                          {githubConnectionState === "connecting"
-                            ? "Connecting…"
-                            : githubConnectionState === "connected"
-                              ? "Refresh connection"
-                              : "Connect automatically"}
-                        </Button>
-                      </div>
-                      <details className="github-manual-fallback">
-                        <summary>Show manual webhook setup</summary>
-                        <div className="github-webhook-row">
-                          <Input
-                            label="Webhook endpoint"
-                            readOnly
-                            value={githubWebhookEndpoint}
-                          />
+                        {githubAuthEnabled ? (
                           <Button
-                            onClick={() => void copyWebhookEndpoint()}
+                            disabled={isBusy}
+                            onClick={() =>
+                              void connectGithubRepository(githubRepository.url)
+                            }
                             size="sm"
-                            variant="secondary"
                           >
-                            Copy endpoint
+                            {githubConnectionState === "connecting"
+                              ? "Connecting…"
+                              : githubConnectionState === "connected"
+                                ? "Refresh connection"
+                                : githubRepository.githubVerified
+                                  ? "Repair connection"
+                                  : "Reconnect GitHub"}
                           </Button>
-                        </div>
-                        <ol className="github-setup-steps">
-                          <li>
-                            In GitHub, open{" "}
-                            <strong>Settings → Webhooks → Add webhook</strong>.
-                          </li>
-                          <li>
-                            Use <strong>application/json</strong> and configure
-                            the same secret as{" "}
-                            <code>GITHUB_WEBHOOK_SECRET</code> in the webhook
-                            function environment.
-                          </li>
-                          <li>
-                            Enable pull requests, reviews, pushes, check runs,
-                            deployment statuses, and releases.
-                          </li>
-                        </ol>
-                      </details>
+                        ) : (
+                          <Badge tone="neutral">
+                            GitHub sign-in unavailable
+                          </Badge>
+                        )}
+                      </div>
+                      {githubRepository.githubVerified ? (
+                        <details className="github-manual-fallback">
+                          <summary>Show manual webhook setup</summary>
+                          <div className="github-webhook-row">
+                            <Input
+                              label="Webhook endpoint"
+                              readOnly
+                              value={githubWebhookEndpoint}
+                            />
+                            <Button
+                              onClick={() => void copyWebhookEndpoint()}
+                              size="sm"
+                              variant="secondary"
+                            >
+                              Copy endpoint
+                            </Button>
+                          </div>
+                          <ol className="github-setup-steps">
+                            <li>
+                              In GitHub, open{" "}
+                              <strong>Settings → Webhooks → Add webhook</strong>
+                              .
+                            </li>
+                            <li>
+                              Use <strong>application/json</strong> and
+                              configure the same secret as{" "}
+                              <code>GITHUB_WEBHOOK_SECRET</code> in the webhook
+                              function environment.
+                            </li>
+                            <li>
+                              Enable pull requests, reviews, pushes, check runs,
+                              deployment statuses, and releases.
+                            </li>
+                          </ol>
+                        </details>
+                      ) : null}
                       <div
                         className="github-delivery-metrics"
                         aria-label="GitHub delivery health"
@@ -1044,8 +1123,9 @@ export function ProjectsPage() {
                     </div>
                   ) : (
                     <p className="muted">
-                      Register a GitHub repository in the Repositories card to
-                      receive the webhook endpoint and delivery health checks.
+                      {githubAuthEnabled
+                        ? "Choose GitHub as the provider under Repositories to connect one."
+                        : "GitHub sign-in is not enabled for this ReleaseArc installation, so repositories cannot be connected yet. Ask its administrator to turn it on."}
                     </p>
                   )}
                 </CardContent>
@@ -1055,8 +1135,7 @@ export function ProjectsPage() {
                 <CardHeader>
                   <CardTitle>Repositories</CardTitle>
                   <CardDescription>
-                    Register the repository that supplies delivery signals to
-                    this project, then connect its GitHub webhook below.
+                    Repositories that belong to this project.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -1134,7 +1213,11 @@ export function ProjectsPage() {
                           value={repositoryForm.provider}
                         >
                           <option value="other">Other</option>
-                          <option value="github">GitHub</option>
+                          {githubAuthEnabled ? (
+                            <option value="github">
+                              GitHub (connect automatically)
+                            </option>
+                          ) : null}
                           <option value="gitlab">GitLab</option>
                         </select>
                       </label>
@@ -1150,14 +1233,17 @@ export function ProjectsPage() {
                       />
                     </div>
                     <div className="project-actions">
-                      <Button
-                        disabled={isBusy}
-                        onClick={() => void addRepository()}
-                        size="sm"
-                      >
-                        Register repository
-                      </Button>
-                      {repositoryForm.provider === "github" ? (
+                      {repositoryForm.provider !== "github" ? (
+                        <Button
+                          disabled={isBusy}
+                          onClick={() => void addRepository()}
+                          size="sm"
+                        >
+                          Register repository
+                        </Button>
+                      ) : null}
+                      {repositoryForm.provider === "github" &&
+                      githubAuthEnabled ? (
                         <Button
                           disabled={isBusy || !repositoryForm.url.trim()}
                           onClick={() =>
@@ -1166,7 +1252,7 @@ export function ProjectsPage() {
                           size="sm"
                           variant="secondary"
                         >
-                          Connect GitHub + webhook
+                          Connect GitHub
                         </Button>
                       ) : null}
                     </div>

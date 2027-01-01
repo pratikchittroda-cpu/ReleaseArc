@@ -7,8 +7,7 @@ This file prevents parallel sessions from overwriting one another.
 Owned by `T001` through `T004` and later `T095`:
 
 - `package.json`
-- `pnpm-lock.yaml`
-- `pnpm-workspace.yaml`
+- `package-lock.json`
 - `.nvmrc`
 - `Dockerfile`
 - `Makefile`

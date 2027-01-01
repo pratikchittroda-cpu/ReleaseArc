@@ -80,7 +80,10 @@ remains the recovery path after reconnects.
 
 - `user_profiles` stores display names derived from Supabase Auth metadata;
   profile reads are limited to users who share an organization.
-- `repositories` stores provider-neutral repository metadata.
+- `repositories` stores provider-neutral repository metadata. GitHub rows also
+  carry a globally unique numeric `github_repository_id`; authenticated clients
+  cannot create or update GitHub rows directly, so those rows must come through
+  the ownership-checked GitHub connection function.
 - `delivery_objects` stores normalized GitHub delivery history; disconnecting a
   repository nulls its repository reference without deleting delivery records or
   task links.

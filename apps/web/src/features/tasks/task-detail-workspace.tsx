@@ -17,6 +17,9 @@ import {
   PageLayout,
   PriorityBadge,
 } from "@releasearc/ui";
+import { StageLabel } from "../../app/ticket.js";
+import { displayNameFor } from "../../app/user-directory.js";
+import { useUserDirectory } from "../../app/use-user-directory.js";
 import { TaskTimeline } from "../events/task-timeline.js";
 import type { TaskEventRepository } from "../events/task-events-repository.js";
 import { TaskCollaborationPanel } from "./task-collaboration-panel.js";
@@ -66,6 +69,7 @@ function TaskDetailContent({
   collaborationRepository,
 }: TaskDetailWorkspaceProps) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
+  const userDirectory = useUserDirectory([detail?.task.assigneeId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -140,7 +144,9 @@ function TaskDetailContent({
         title="Task not found or access denied"
         description="This task is unavailable in the requested project."
       >
-        <Link to="/app/tasks">Back to tasks</Link>
+        <Link className="button button-secondary button-small" to="/app/tasks">
+          Back to tasks
+        </Link>
       </PageLayout>
     );
 
@@ -232,13 +238,19 @@ function TaskDetailContent({
       eyebrow={`${detail.projectName} · ${task.key}`}
       actions={
         <div className="project-actions">
-          <Link to="/app/tasks">Back to tasks</Link>
+          <Link
+            className="button button-secondary button-small"
+            to="/app/tasks"
+          >
+            Back to tasks
+          </Link>
           <Button
             disabled={saving}
             onClick={() => {
               setMessage(null);
               void load();
             }}
+            size="sm"
             variant="secondary"
           >
             Reload task
@@ -252,6 +264,7 @@ function TaskDetailContent({
                   setMessage(null);
                   setMutationError(null);
                 }}
+                size="sm"
                 variant="secondary"
               >
                 {editing ? "Close editor" : "Edit task"}
@@ -259,6 +272,7 @@ function TaskDetailContent({
               <Button
                 disabled={saving}
                 onClick={() => void archive()}
+                size="sm"
                 variant="secondary"
               >
                 {task.archivedAt ? "Restore task" : "Archive task"}
@@ -285,10 +299,13 @@ function TaskDetailContent({
         <Card aria-label="Task details">
           <CardHeader>
             <div className="project-actions">
-              <Badge tone={task.status === "completed" ? "success" : "neutral"}>
-                {options.statuses.find(({ status }) => status === task.status)
-                  ?.label ?? task.status}
-              </Badge>
+              <StageLabel
+                label={
+                  options.statuses.find(({ status }) => status === task.status)
+                    ?.label
+                }
+                status={task.status}
+              />
               <PriorityBadge priority={task.priority} />
               {task.archivedAt ? <Badge>Archived</Badge> : null}
             </div>
@@ -307,7 +324,11 @@ function TaskDetailContent({
                 <dd>
                   {task.assigneeId === userId
                     ? "You"
-                    : (task.assigneeId ?? "Unassigned")}
+                    : displayNameFor(
+                        task.assigneeId,
+                        userDirectory,
+                        task.assigneeId ? undefined : "Unassigned",
+                      )}
                 </dd>
               </div>
               <div>

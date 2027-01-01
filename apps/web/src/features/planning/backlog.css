@@ -20,7 +20,7 @@
 .cycle-row p,
 .cycle-row small {
   color: var(--ink-soft);
-  font-size: 0.78rem;
+  font-size: 0.84rem;
   margin: 0;
 }
 
@@ -33,12 +33,12 @@
 
 .cycle-metrics dt {
   color: var(--ink-soft);
-  font-size: 0.68rem;
+  font-size: 0.84rem;
 }
 
 .cycle-metrics dd {
   font-size: 1rem;
-  font-weight: 750;
+  font-weight: 600;
   margin: 0.25rem 0 0;
 }
 
@@ -99,7 +99,7 @@
 .cycle-snapshot-list span {
   display: block;
   color: var(--ink-soft);
-  font-size: 0.8rem;
+  font-size: 0.86rem;
 }
 
 .cycle-carryover {

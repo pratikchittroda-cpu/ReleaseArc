@@ -30,6 +30,10 @@ const userProfiles = readFileSync(
   "supabase/migrations/20261028000000_user_profiles.sql",
   "utf8",
 );
+const githubRepositoryIdentity = readFileSync(
+  "supabase/migrations/20261102000000_github_repository_identity.sql",
+  "utf8",
+);
 
 describe("project and repository contract", () => {
   it("keeps project identifiers and repository metadata database-enforced", () => {
@@ -60,10 +64,24 @@ describe("project and repository contract", () => {
       "client repository write unexpectedly succeeded",
     );
     expect(permissionTests).toContain(
+      "client GitHub repository write unexpectedly succeeded",
+    );
+    expect(permissionTests).toContain(
       "invalid project key unexpectedly succeeded",
     );
     expect(permissionTests).toContain(
       "duplicate project key unexpectedly succeeded",
+    );
+  });
+
+  it("requires verified GitHub identities for GitHub repository records", () => {
+    expect(githubRepositoryIdentity).toContain(
+      "add column github_repository_id bigint",
+    );
+    expect(githubRepositoryIdentity).toContain("unique (github_repository_id)");
+    expect(githubRepositoryIdentity).toContain("provider <> 'github'");
+    expect(githubRepositoryIdentity).toContain(
+      "repositories_github_repository_id_check",
     );
   });
 

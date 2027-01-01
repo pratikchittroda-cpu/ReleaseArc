@@ -60,11 +60,10 @@ async function serviceRequest(path: string, method: string, body?: object) {
 }
 
 beforeAll(async () => {
-  const status = spawnSync(
-    "corepack",
-    ["pnpm", "exec", "supabase", "status", "--output", "json"],
-    { encoding: "utf8", timeout: 15_000 },
-  );
+  const status = spawnSync("npx", ["supabase", "status", "--output", "json"], {
+    encoding: "utf8",
+    timeout: 15_000,
+  });
   if (status.error || status.status !== 0)
     throw new Error("Local Supabase is required for T028 API tests.");
   const configuration = JSON.parse(

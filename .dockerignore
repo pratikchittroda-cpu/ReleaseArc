@@ -1,7 +1,6 @@
 .git
 .github
 .opencode
-.pnpm-store
 **/coverage
 **/dist
 **/node_modules

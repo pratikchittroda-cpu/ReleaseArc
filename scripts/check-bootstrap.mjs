@@ -8,8 +8,7 @@ const requiredFiles = [
   "Makefile",
   "README.md",
   "package.json",
-  "pnpm-lock.yaml",
-  "pnpm-workspace.yaml",
+  "package-lock.json",
   "scripts/check-bootstrap.mjs",
   "scripts/check-workspaces.mjs",
 ];
@@ -40,10 +39,6 @@ if (failures.length === 0) {
       readFileSync(resolve(root, "package.json"), "utf8"),
     );
     const runtimePin = readFileSync(resolve(root, ".nvmrc"), "utf8").trim();
-    const workspaceConfig = readFileSync(
-      resolve(root, "pnpm-workspace.yaml"),
-      "utf8",
-    );
     const readme = readFileSync(resolve(root, "README.md"), "utf8");
 
     if (runtimePin !== "22.14.0") {
@@ -52,21 +47,13 @@ if (failures.length === 0) {
     if (packageJson.private !== true) {
       failures.push("package.json must mark the root package as private");
     }
-    if (packageJson.packageManager !== "pnpm@10.12.1") {
-      failures.push(
-        `package.json must pin pnpm@10.12.1, found: ${packageJson.packageManager ?? "missing"}`,
-      );
+    for (const directory of requiredDirectories) {
+      if (!packageJson.workspaces?.includes(directory)) {
+        failures.push(`package.json workspaces must include ${directory}`);
+      }
     }
-    if (
-      !workspaceConfig.includes('  - "apps/*"') ||
-      !workspaceConfig.includes('  - "packages/*"')
-    ) {
-      failures.push("pnpm-workspace.yaml must include apps/* and packages/*");
-    }
-    if (!readme.includes("corepack pnpm install --frozen-lockfile")) {
-      failures.push(
-        "README.md must document the frozen-lockfile setup command",
-      );
+    if (!readme.includes("npm ci")) {
+      failures.push("README.md must document the npm ci setup command");
     }
   } catch (error) {
     failures.push(error instanceof Error ? error.message : String(error));

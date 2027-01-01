@@ -1,16 +1,16 @@
 .PHONY: test lint typecheck format-check build
 
 test:
-	corepack pnpm run test
+	npm run test
 
 lint:
-	corepack pnpm run lint
+	npm run lint
 
 typecheck:
-	corepack pnpm run typecheck
+	npm run typecheck
 
 format-check:
-	corepack pnpm run format:check
+	npm run format:check
 
 build:
-	corepack pnpm run build
+	npm run build

@@ -19,15 +19,12 @@ describe("web route groups", () => {
   it("renders the public landing route", () => {
     const { markup } = renderRoute("/", "signed_out");
 
-    expect(markup).toContain("Make delivery feel visible.");
+    expect(markup).toContain("See what’s holding up your release.");
     expect(markup).toContain("Open the workspace");
-    expect(markup).toContain("From planning signals to shipping decisions.");
-    expect(markup).toContain(
-      "See how work moves without turning work into surveillance.",
-    );
-    expect(markup).toContain("Signal lens");
-    expect(markup).toContain("PERMISSIONS / VISIBLE");
-    expect(markup).toContain("Make delivery feel calmer.");
+    expect(markup).toContain('id="product"');
+    expect(markup).toContain('id="how-it-works"');
+    expect(markup).toContain('id="principles"');
+    expect(markup).toContain("Sample data");
   });
 
   it("renders the authentication route separately from the app shell", () => {
@@ -37,7 +34,7 @@ describe("web route groups", () => {
     expect(markup).toContain("Send magic link");
     expect(markup).toContain("There is no separate signup screen");
     expect(markup).not.toContain("Create an account");
-    expect(markup).toContain("Continue with GitHub");
+    expect(markup).not.toContain("Continue with GitHub");
     expect(markup).not.toContain("Engineering control plane");
   });
 
@@ -118,8 +115,8 @@ describe("web route groups", () => {
 
     expect(markup).toContain("Loading workspace");
     expect(markup).toContain('role="status"');
-    expect(markup).toContain("loading-signal");
-    expect(markup).toContain("releasearc-mark");
+    expect(markup).toContain("loading-punches");
+    expect(markup.match(/class="punch /g)).toHaveLength(5);
   });
 
   it("renders a useful response for an unknown route", () => {

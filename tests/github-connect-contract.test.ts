@@ -29,6 +29,19 @@ describe("GitHub automatic connection contract", () => {
     );
   });
 
+  it("verifies repository ownership and persists GitHub's immutable identity", () => {
+    expect(functionSource).toContain('numberAt(repositoryPayload, "id")');
+    expect(functionSource).toContain(
+      "Number.isSafeInteger(githubRepositoryId)",
+    );
+    expect(functionSource).toContain("permissions.admin !== true");
+    expect(functionSource).toContain(
+      "github_repository_id: githubRepositoryId",
+    );
+    expect(functionSource).toContain('.from("repositories")');
+    expect(functionSource).toContain("insert(repositoryInput)");
+  });
+
   it("keeps the supported event set and rejects non-GitHub repository URLs", () => {
     for (const eventName of [
       "pull_request",

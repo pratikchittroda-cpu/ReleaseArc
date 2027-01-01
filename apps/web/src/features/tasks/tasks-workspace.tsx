@@ -12,6 +12,9 @@ import {
   PriorityBadge,
 } from "@releasearc/ui";
 
+import { StageLabel } from "../../app/ticket.js";
+import { displayNameFor } from "../../app/user-directory.js";
+import { useUserDirectory } from "../../app/use-user-directory.js";
 import { TaskForm } from "./task-form.js";
 import {
   buildTaskFilterOptions,
@@ -64,6 +67,9 @@ export function TasksWorkspace({
     () => buildTaskFilterOptions(tasks, options),
     [options, tasks],
   );
+  const userDirectory = useUserDirectory(
+    tasks.map(({ assigneeId }) => assigneeId),
+  );
   const filteredTasks = useMemo(
     () => filterTaskRecords(tasks, filters),
     [filters, tasks],
@@ -87,21 +93,34 @@ export function TasksWorkspace({
   return (
     <PageLayout
       title="Tasks"
-      eyebrow={`${scope.projectKey} planning`}
-      description="Plan and assign work in the selected project."
+      description="Everything planned for this project."
       actions={
-        canWrite ? (
+        <div className="project-actions">
           <Button
-            disabled={isSaving}
+            disabled={isSaving || isLoading}
             onClick={() => {
-              setEditor({});
-              setMessage(null);
-              setMutationError(null);
+              setEditor(null);
+              void reload();
             }}
+            size="sm"
+            variant="secondary"
           >
-            New task
+            Reload tasks
           </Button>
-        ) : undefined
+          {canWrite ? (
+            <Button
+              disabled={isSaving}
+              onClick={() => {
+                setEditor({});
+                setMessage(null);
+                setMutationError(null);
+              }}
+              size="sm"
+            >
+              New task
+            </Button>
+          ) : null}
+        </div>
       }
     >
       {message ? (
@@ -136,19 +155,6 @@ export function TasksWorkspace({
         savedViewRepository={savedViewRepository ?? savedTaskViewRepository}
         scope={scope}
       />
-      <div className="task-toolbar">
-        <Button
-          disabled={isSaving || isLoading}
-          onClick={() => {
-            setEditor(null);
-            void reload();
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          Reload tasks
-        </Button>
-      </div>
       {editor && canWrite ? (
         <Card>
           <CardHeader>
@@ -222,90 +228,82 @@ export function TasksWorkspace({
       {!isLoading ? (
         <ul aria-label="Project tasks" className="task-list">
           {filteredTasks.map((task) => (
-            <li key={task.id}>
-              <Card>
-                <CardHeader>
-                  <div className="task-card-heading">
-                    <div>
-                      <p className="task-display-key">{task.key}</p>
-                      <CardTitle>
-                        <Link to={taskDetailPath(scope, task.id)}>
-                          {task.title}
-                        </Link>
-                      </CardTitle>
-                    </div>
-                    <div className="project-actions">
-                      <Badge
-                        tone={
-                          task.status === "completed" ? "success" : "neutral"
-                        }
-                      >
-                        {options.statuses.find(
-                          ({ status }) => status === task.status,
-                        )?.label ?? task.status}
-                      </Badge>
-                      <PriorityBadge priority={task.priority} />
-                      {task.archivedAt ? <Badge>Archived</Badge> : null}
-                    </div>
+            <li className="task-row" key={task.id}>
+              <div className="task-row-main">
+                <h3 className="task-row-title">
+                  <span className="task-display-key">{task.key}</span>
+                  <Link to={taskDetailPath(scope, task.id)}>{task.title}</Link>
+                </h3>
+                {task.description ? (
+                  <p className="task-description">{task.description}</p>
+                ) : null}
+                {task.labels.length || task.archivedAt ? (
+                  <div aria-label="Labels" className="task-labels">
+                    {task.archivedAt ? <Badge>Archived</Badge> : null}
+                    {task.labels.map((label) => (
+                      <Badge key={label}>{label}</Badge>
+                    ))}
                   </div>
-                </CardHeader>
-                <CardContent>
-                  {task.description ? (
-                    <p className="task-description">{task.description}</p>
-                  ) : null}
-                  <dl className="task-metadata">
-                    <div>
-                      <dt>Assignee</dt>
-                      <dd>{task.assigneeId ?? "Unassigned"}</dd>
-                    </div>
-                    <div>
-                      <dt>Estimate</dt>
-                      <dd>
-                        {task.estimate === null
-                          ? "Not estimated"
-                          : `${task.estimate} points`}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Due date</dt>
-                      <dd>{task.dueDate ?? "No due date"}</dd>
-                    </div>
-                  </dl>
-                  {task.labels.length ? (
-                    <div aria-label="Labels" className="task-labels">
-                      {task.labels.map((label) => (
-                        <Badge key={label}>{label}</Badge>
-                      ))}
-                    </div>
-                  ) : null}
-                  {canWrite ? (
-                    <div className="project-actions task-card-actions">
-                      <Button
-                        aria-label={`Edit ${task.key}`}
-                        disabled={isSaving}
-                        onClick={() => {
-                          setEditor({ task });
-                          setMutationError(null);
-                          setMessage(null);
-                        }}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        aria-label={`${task.archivedAt ? "Restore" : "Archive"} ${task.key}`}
-                        disabled={isSaving}
-                        onClick={() => void archive(task)}
-                        size="sm"
-                        variant={task.archivedAt ? "secondary" : "ghost"}
-                      >
-                        {task.archivedAt ? "Restore" : "Archive"}
-                      </Button>
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
+                ) : null}
+              </div>
+              <StageLabel
+                label={
+                  options.statuses.find(({ status }) => status === task.status)
+                    ?.label
+                }
+                status={task.status}
+              />
+              <span>
+                <PriorityBadge priority={task.priority} />
+              </span>
+              <dl className="task-metadata">
+                <div>
+                  <dt>Assignee</dt>
+                  <dd>
+                    {task.assigneeId
+                      ? displayNameFor(task.assigneeId, userDirectory)
+                      : "Unassigned"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Estimate</dt>
+                  <dd>
+                    {task.estimate === null
+                      ? "Not estimated"
+                      : `${task.estimate} ${task.estimate === 1 ? "point" : "points"}`}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Due date</dt>
+                  <dd>{task.dueDate ?? "No due date"}</dd>
+                </div>
+              </dl>
+              {canWrite ? (
+                <div className="project-actions">
+                  <Button
+                    aria-label={`Edit ${task.key}`}
+                    disabled={isSaving}
+                    onClick={() => {
+                      setEditor({ task });
+                      setMutationError(null);
+                      setMessage(null);
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    aria-label={`${task.archivedAt ? "Restore" : "Archive"} ${task.key}`}
+                    disabled={isSaving}
+                    onClick={() => void archive(task)}
+                    size="sm"
+                    variant={task.archivedAt ? "secondary" : "ghost"}
+                  >
+                    {task.archivedAt ? "Restore" : "Archive"}
+                  </Button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

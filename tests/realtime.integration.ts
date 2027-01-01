@@ -95,11 +95,10 @@ async function subscribe(channel: RealtimeChannelLike) {
 }
 
 beforeAll(async () => {
-  const status = spawnSync(
-    "corepack",
-    ["pnpm", "exec", "supabase", "status", "--output", "json"],
-    { encoding: "utf8", timeout: 15_000 },
-  );
+  const status = spawnSync("npx", ["supabase", "status", "--output", "json"], {
+    encoding: "utf8",
+    timeout: 15_000,
+  });
   if (status.error || status.status !== 0) {
     throw new Error(
       "Local Supabase is required for realtime integration tests.",

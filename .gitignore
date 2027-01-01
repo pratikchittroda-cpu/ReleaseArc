@@ -1,6 +1,5 @@
 # Dependencies and package-manager state
 node_modules/
-.pnpm-store/
 *.log
 
 # Build, test, and coverage output
@@ -34,3 +33,4 @@ temp/
 
 # OmniRush worker attachments are local input, not project source.
 .opencode/omnirush/inbox/
+.vercel

@@ -12,6 +12,7 @@ import {
   PageLayout,
 } from "@releasearc/ui";
 
+import { StageLabel } from "../../app/ticket.js";
 import { taskDetailPath } from "../tasks/task-detail-repository.js";
 import type {
   TaskRecord,
@@ -150,8 +151,18 @@ function RoadmapContent({
       description="Connect initiatives, epics, milestones, and delivery tasks with explainable progress."
       actions={
         <div className="project-actions">
-          <Link to="/app/backlog">Backlog</Link>
-          <Link to="/app/tasks">Tasks</Link>
+          <Link
+            className="button button-secondary button-small"
+            to="/app/backlog"
+          >
+            Backlog
+          </Link>
+          <Link
+            className="button button-secondary button-small"
+            to="/app/tasks"
+          >
+            Tasks
+          </Link>
           <Button
             disabled={isLoading || isSaving}
             onClick={() => {
@@ -161,6 +172,7 @@ function RoadmapContent({
               setEditingMilestone(null);
               void reload();
             }}
+            size="sm"
             variant="secondary"
           >
             Reload roadmap
@@ -596,7 +608,7 @@ function InitiativeSection({
                           {task.key}
                         </Link>
                         <span>{task.title}</span>
-                        <Badge>{task.status}</Badge>
+                        <StageLabel status={task.status} />
                       </li>
                     ))}
                   </ul>
@@ -978,7 +990,7 @@ function TaskHierarchyRow({
       <div className="roadmap-task-title">
         <Link to={taskDetailPath(scope, task.id)}>{task.key}</Link>
         <strong>{task.title}</strong>
-        <span className="muted">{task.status}</span>
+        <StageLabel status={task.status} />
       </div>
       <label className="field">
         <span className="pp-field-label">Epic</span>

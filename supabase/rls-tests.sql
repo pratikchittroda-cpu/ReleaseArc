@@ -1,4 +1,4 @@
--- Run after `corepack pnpm run supabase:reset` with:
+-- Run after `npm run supabase:reset` with:
 --   docker exec supabase_db_projectpulse psql -U postgres -d postgres -f /path/to/this/file
 -- The application test runner uses the same assertions through psql.
 
@@ -478,11 +478,35 @@ begin
   values (
     organization_id,
     project_id,
-    'github',
+    'other',
     'RLS Repository',
-    'https://github.com/example/rls-repository',
+    'https://git.example.com/example/rls-repository',
     'main'
   );
+
+  operation_succeeded := false;
+  begin
+    insert into public.repositories (
+      organization_id,
+      project_id,
+      provider,
+      name,
+      url
+    )
+    values (
+      organization_id,
+      project_id,
+      'github',
+      'Unverified GitHub Repository',
+      'https://github.com/example/unverified-repository'
+    );
+    operation_succeeded := true;
+  exception when insufficient_privilege then
+    null;
+  end;
+  if operation_succeeded then
+    raise exception 'client GitHub repository write unexpectedly succeeded';
+  end if;
 
   perform set_config('request.jwt.claim.sub', viewer_id::text, true);
   operation_succeeded := false;
