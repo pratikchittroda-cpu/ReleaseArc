@@ -13,6 +13,8 @@ const webhookEvents = [
   "check_run",
   "deployment_status",
   "release",
+  // Vercel reports its deployments as commit statuses.
+  "status",
 ];
 
 const admin =

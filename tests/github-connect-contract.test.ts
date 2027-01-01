@@ -50,6 +50,7 @@ describe("GitHub automatic connection contract", () => {
       "check_run",
       "deployment_status",
       "release",
+      "status",
     ]) {
       expect(functionSource).toContain(`"${eventName}"`);
     }

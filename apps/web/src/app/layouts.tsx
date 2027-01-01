@@ -10,6 +10,7 @@ import { useOrganization } from "./organization-context.js";
 import { PublicHeader } from "./public-header.js";
 import { useProject } from "./project-context.js";
 import { currentUserDisplayName } from "./user-directory.js";
+import { PullRequestToasts } from "../features/alerts/pull-request-toasts.js";
 import { useNotifications } from "../features/notifications/use-notifications.js";
 import { NotificationHeaderLink } from "../pages/notifications-page.js";
 
@@ -341,6 +342,12 @@ export function AppLayout() {
           </div>
         </main>
       </div>
+      {notificationScope ? (
+        <PullRequestToasts
+          organizationId={notificationScope.organizationId}
+          projects={projects}
+        />
+      ) : null}
     </div>
   );
 }

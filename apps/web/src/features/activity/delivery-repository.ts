@@ -122,7 +122,7 @@ function deliveryTitle(kind: DeliveryKind, row: DeliveryRow, ref: string) {
     case "commit":
       return title || "Commit pushed";
     case "deployment":
-      return `Deployment to ${value("environment") || "an environment"}`;
+      return `${value("provider") === "vercel" ? "Vercel deployment" : "Deployment"} to ${value("environment") || "an environment"}`;
     case "release":
       return title || (ref ? `Release ${ref}` : "Release");
     case "branch":

@@ -1072,7 +1072,8 @@ export function ProjectsPage() {
                             </li>
                             <li>
                               Enable pull requests, reviews, pushes, check runs,
-                              deployment statuses, and releases.
+                              deployment statuses, releases, and statuses (for
+                              Vercel deployments).
                             </li>
                           </ol>
                         </details>

@@ -12,6 +12,7 @@ import {
 
 import { useAuth } from "../app/auth-context.js";
 import { useOrganization } from "../app/organization-context.js";
+import { DesktopAlertsControl } from "../features/alerts/desktop-alerts.js";
 import {
   notificationRepository,
   type NotificationRepository,
@@ -62,6 +63,7 @@ export function NotificationInbox({
     <PageLayout
       actions={
         <div className="project-actions">
+          <DesktopAlertsControl />
           <Button
             disabled={isMutating || unreadCount === 0}
             onClick={() => void markAllRead()}
