@@ -20,6 +20,12 @@ import { useOrganization } from "../app/organization-context.js";
 import { useProject } from "../app/project-context.js";
 import { subscribeToProject } from "../features/activity/project-realtime.js";
 import {
+  clearPendingConnection,
+  hasRepositoryAccess,
+  readPendingConnection,
+  storePendingConnection,
+} from "../features/github/github-access.js";
+import {
   displayNameFor,
   loadUserDirectory,
   type UserDirectory,
@@ -80,26 +86,6 @@ const emptyRepository = {
 };
 
 const projectKeyPattern = /^[A-Z][A-Z0-9]{1,9}$/;
-
-const PENDING_REPOSITORY_KEY = "releasearc.pending-github-repository";
-
-function storePendingRepositoryUrl(url: string) {
-  try {
-    window.sessionStorage.setItem(PENDING_REPOSITORY_KEY, url);
-  } catch {
-    // The URL can be typed again if storage is unavailable.
-  }
-}
-
-function takePendingRepositoryUrl() {
-  try {
-    const url = window.sessionStorage.getItem(PENDING_REPOSITORY_KEY);
-    window.sessionStorage.removeItem(PENDING_REPOSITORY_KEY);
-    return url;
-  } catch {
-    return null;
-  }
-}
 
 function githubProviderToken(session: Session | null) {
   return (session as (Session & { provider_token?: string }) | null)
@@ -182,6 +168,10 @@ export function ProjectsPage() {
   const [githubConnectionState, setGithubConnectionState] = useState<
     "idle" | "connecting" | "connected"
   >("idle");
+  const [githubError, setGithubError] = useState<{
+    message: string;
+    repositoryUrl: string;
+  } | null>(null);
   const detailsSequence = useRef(0);
 
   const canAdministerOrganization =
@@ -386,6 +376,7 @@ export function ProjectsPage() {
 
   useEffect(() => {
     setGithubConnectionState("idle");
+    setGithubError(null);
   }, [project.id]);
 
   const loadProjectDetailsRef = useRef(loadProjectDetails);
@@ -402,19 +393,32 @@ export function ProjectsPage() {
     });
   }, [hasRealProject, project.id]);
 
-  // GitHub authorization leaves the page, so restore the URL being connected.
+  const connectGithubRepositoryRef = useRef(connectGithubRepository);
+  connectGithubRepositoryRef.current = connectGithubRepository;
+
+  // GitHub authorization leaves the page, so finish connecting on return. Only
+  // what was pending at load counts; a later entry is still on its way out.
+  const [pendingAtLoad] = useState(readPendingConnection);
+  const pendingConnection = useRef(pendingAtLoad);
   useEffect(() => {
-    if (!githubAuthEnabled) return;
-    const pendingUrl = takePendingRepositoryUrl();
-    if (pendingUrl) {
-      setRepositoryForm({
-        ...emptyRepository,
-        provider: "github",
-        url: pendingUrl,
-      });
-      setMessage("GitHub authorized. Select Connect GitHub to finish.");
+    if (!githubAuthEnabled || !hasRealProject) return;
+    const pending = pendingConnection.current;
+    if (!pending) return;
+    if (pending.projectId !== project.id) {
+      if (projects.some(({ id }) => id === pending.projectId)) {
+        selectProject(pending.projectId);
+      }
+      return;
     }
-  }, [githubAuthEnabled]);
+    pendingConnection.current = null;
+    clearPendingConnection();
+    setRepositoryForm({
+      ...emptyRepository,
+      provider: "github",
+      url: pending.repositoryUrl,
+    });
+    void connectGithubRepositoryRef.current(pending.repositoryUrl, true);
+  }, [githubAuthEnabled, hasRealProject, project.id, projects, selectProject]);
 
   async function createProject() {
     if (!selectedOrganizationId || !canAdministerOrganization) {
@@ -562,40 +566,56 @@ export function ProjectsPage() {
     await loadProjectDetails(project.id);
   }
 
-  async function connectGithubRepository(repositoryUrl: string) {
+  async function connectGithubRepository(
+    enteredUrl: string,
+    isReturning = false,
+  ) {
     if (!selectedOrganizationId || !hasRealProject) {
       return;
     }
-    if (!repositoryUrl.trim()) {
-      setError("Enter a GitHub repository URL first.");
+    const repositoryUrl = enteredUrl.trim();
+    const fail = (failure: string) => {
+      setIsBusy(false);
+      setGithubConnectionState("idle");
+      setMessage(null);
+      setGithubError({ message: failure, repositoryUrl });
+    };
+    if (!repositoryUrl) {
+      fail("Enter a GitHub repository URL first.");
       return;
     }
 
     setIsBusy(true);
     setGithubConnectionState("connecting");
     setError(null);
+    setGithubError(null);
 
     const {
       data: { session: currentSession },
     } = await supabase.auth.getSession();
     const providerToken = githubProviderToken(currentSession ?? session);
-    if (!providerToken) {
+    if (!providerToken || !(await hasRepositoryAccess(providerToken))) {
       if (!githubAuthEnabled) {
-        setIsBusy(false);
-        setGithubConnectionState("idle");
-        setError(
+        fail(
           "GitHub sign-in is not enabled for this ReleaseArc installation. Ask its administrator to turn it on.",
         );
         return;
       }
-      storePendingRepositoryUrl(repositoryUrl.trim());
+      if (isReturning) {
+        // Asking again by itself could send the user back and forth forever.
+        fail(
+          "GitHub did not grant access to your repositories. Try again and approve the request on GitHub.",
+        );
+        return;
+      }
+      storePendingConnection({ projectId: project.id, repositoryUrl });
       const result = await linkGithubIdentity();
-      setIsBusy(false);
-      setGithubConnectionState("idle");
       if (result.error) {
-        takePendingRepositoryUrl();
-        setError(result.error);
+        clearPendingConnection();
+        fail(result.error);
       } else {
+        setIsBusy(false);
+        setGithubConnectionState("idle");
         setMessage("Opening GitHub to authorize repository access…");
       }
       return;
@@ -607,15 +627,13 @@ export function ProjectsPage() {
         body: {
           github_access_token: providerToken,
           project_id: project.id,
-          repository_url: repositoryUrl.trim(),
+          repository_url: repositoryUrl,
         },
       },
     );
-    setIsBusy(false);
 
     if (connectionError) {
-      setGithubConnectionState("idle");
-      setError(
+      fail(
         await edgeFunctionErrorMessage(
           connectionError,
           "GitHub could not be connected. Try again.",
@@ -624,6 +642,7 @@ export function ProjectsPage() {
       return;
     }
 
+    setIsBusy(false);
     setGithubConnectionState("connected");
     setRepositoryForm(emptyRepository);
     setMessage(
@@ -1041,6 +1060,11 @@ export function ProjectsPage() {
                           </Badge>
                         )}
                       </div>
+                      {githubError?.repositoryUrl === githubRepository.url ? (
+                        <p className="auth-error" role="alert">
+                          {githubError.message}
+                        </p>
+                      ) : null}
                       {githubRepository.githubVerified ? (
                         <details className="github-manual-fallback">
                           <summary>Show manual webhook setup</summary>
@@ -1257,6 +1281,12 @@ export function ProjectsPage() {
                         </Button>
                       ) : null}
                     </div>
+                    {githubError &&
+                    githubError.repositoryUrl !== githubRepository?.url ? (
+                      <p className="auth-error" role="alert">
+                        {githubError.message}
+                      </p>
+                    ) : null}
                   </div>
                 </CardContent>
               </Card>
