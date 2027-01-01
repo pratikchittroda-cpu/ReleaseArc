@@ -508,11 +508,13 @@ export function DataTable({
 }
 
 export function Toast({
+  action,
   message,
   onDismiss,
   title,
   tone = "neutral",
 }: {
+  action?: ReactNode;
   message: string;
   onDismiss?: () => void;
   title: string;
@@ -531,6 +533,7 @@ export function Toast({
       <div>
         <strong>{title}</strong>
         <p>{message}</p>
+        {action}
       </div>
       {onDismiss ? (
         <Button

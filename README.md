@@ -208,6 +208,12 @@ checks, commits, deployments, and releases for the selected project. New events
 appear through Supabase Realtime; while the connection is down the page checks
 every 30 seconds. The dashboard and project health counts update the same way.
 
+While the site is open, a pop-up appears on every app page when a pull request
+is opened, reopened, or merged in any project of the selected organization. Use
+**Turn on desktop alerts** on the Notifications page to also get a system
+notification when the tab is in the background. These alerts are not stored in
+the inbox; the Activity page keeps the history.
+
 Developer presence is available through the project-scoped Presence controller
 and `ActiveDevelopers` UI primitive. It expires after 45 seconds without an
 update, redacts file metadata, shares no source content, and remains hidden when
@@ -367,7 +373,13 @@ For an already verified repository record, the manual webhook fallback is:
 2. Set content type to `application/json`.
 3. Use the same `GITHUB_WEBHOOK_SECRET` value.
 4. Enable pull requests, pull-request reviews, pushes, check runs, deployment
-   statuses, and releases.
+   statuses, releases, and statuses.
+
+Vercel deployments need no Vercel token: Vercel's GitHub app reports them as
+commit statuses, and Activity shows each one as a deployment that moves from
+pending to its result. Repositories connected before the `status` event was
+added need **Projects → Repair connection** once, after both functions are
+deployed. Deployments from before that are not imported.
 
 The endpoint verifies `x-hub-signature-256`, deduplicates `x-github-delivery`,
 stores provider events server-side, links task keys such as `RA-42`, and updates

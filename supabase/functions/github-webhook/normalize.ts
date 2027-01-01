@@ -87,6 +87,73 @@ function actorLogin(payload: JsonRecord) {
   return textAt(recordAt(payload, "sender"), "login");
 }
 
+const VERCEL_LOGIN = "vercel[bot]";
+
+// Vercel can report one deployment as both a commit status and a GitHub
+// deployment. A shared ID keeps them, and each state change, in a single row.
+function vercelDeploymentId(sha: string, project: string | undefined) {
+  return ["vercel", sha, project].filter(Boolean).join(":");
+}
+
+// "Vercel" or "Vercel – project"; "Production" or "Production – project".
+function vercelProject(label: string | undefined) {
+  return label?.match(/\s[–-]\s(.+)$/u)?.[1]?.trim();
+}
+
+function vercelStatusEvent(
+  payload: JsonRecord,
+  deliveryId: string,
+): NormalizedEvent[] {
+  const sha = textAt(payload, "sha");
+  const context = textAt(payload, "context");
+  const state = textAt(payload, "state");
+  if (
+    actorLogin(payload) !== VERCEL_LOGIN ||
+    !sha ||
+    !state ||
+    !context ||
+    !/^Vercel(\s[–-]\s.+)?$/u.test(context)
+  ) {
+    return [];
+  }
+  const project = vercelProject(context);
+  const defaultBranch = textAt(
+    recordAt(payload, "repository"),
+    "default_branch",
+  );
+  // GitHub lists every branch containing the commit. Only the branch it is the
+  // head of was deployed; a merged preview commit is also part of main.
+  const heads = (Array.isArray(payload.branches) ? payload.branches : [])
+    .filter((branch) => textAt(recordAt(branch, "commit"), "sha") === sha)
+    .map((branch) => textAt(branch, "name"));
+  const isProduction =
+    defaultBranch !== undefined && heads.includes(defaultBranch);
+  const ref = (isProduction ? defaultBranch : heads[0]) ?? sha;
+  const commit = recordAt(payload, "commit");
+  return [
+    {
+      ...eventBase(payload, deliveryId, "deployment", "created", sha),
+      actor_login:
+        textAt(recordAt(commit, "author"), "login") ?? actorLogin(payload),
+      external_id: vercelDeploymentId(sha, project),
+      metadata: {
+        environment: [isProduction ? "Production" : "Preview", project]
+          .filter(Boolean)
+          .join(" – "),
+        provider: "vercel",
+      },
+      occurred_at: safeDate(
+        textAt(payload, "updated_at"),
+        textAt(payload, "created_at"),
+      ),
+      ref,
+      status: state.toLowerCase(),
+      task_keys: taskKeys(ref, textAt(recordAt(commit, "commit"), "message")),
+      url: textAt(payload, "target_url"),
+    },
+  ];
+}
+
 function eventBase(
   payload: JsonRecord,
   deliveryId: string,
@@ -247,19 +314,29 @@ export function normalizeEvent(
     ];
   }
 
+  if (eventName === "status") return vercelStatusEvent(payload, deliveryId);
+
   if (eventName === "deployment_status") {
     const deploymentStatus = recordAt(payload, "deployment_status");
     const deployment = recordAt(payload, "deployment");
     const id = idAt(deploymentStatus, "id");
     if (!deploymentStatus || !id) return [];
-    const ref = textAt(deployment, "ref") ?? textAt(deployment, "sha");
+    const sha = textAt(deployment, "sha");
+    const ref = textAt(deployment, "ref") ?? sha;
+    const environment =
+      textAt(deploymentStatus, "environment") ??
+      textAt(deployment, "environment");
+    const isVercel =
+      textAt(recordAt(deployment, "creator"), "login") === VERCEL_LOGIN;
     return [
       {
         ...eventBase(payload, deliveryId, "deployment", action, id),
+        ...(isVercel && sha
+          ? { external_id: vercelDeploymentId(sha, vercelProject(environment)) }
+          : {}),
         metadata: {
-          environment:
-            textAt(deploymentStatus, "environment") ??
-            textAt(deployment, "environment"),
+          environment,
+          ...(isVercel ? { provider: "vercel" } : {}),
         },
         occurred_at: safeDate(
           textAt(deploymentStatus, "updated_at"),

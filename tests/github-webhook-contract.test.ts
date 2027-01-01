@@ -45,6 +45,7 @@ describe("GitHub webhook function contract", () => {
       "check_run",
       "deployment_status",
       "release",
+      "status",
     ]) {
       expect(normalizeSource).toContain(`eventName === "${eventName}"`);
     }

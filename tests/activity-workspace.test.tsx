@@ -114,6 +114,18 @@ describe("live GitHub activity", () => {
     expect(await screen.findByText("Reconnect it in Projects")).toBeTruthy();
   });
 
+  it("names Vercel deployments", () => {
+    const vercel = row({
+      kind: "deployment",
+      metadata: { environment: "Production", provider: "vercel" },
+      status: "success",
+    });
+    expect(deliveryFromRow(vercel)).toMatchObject({
+      title: "Vercel deployment to Production",
+      tone: "success",
+    });
+  });
+
   it("does not link to unsafe deployment URLs", () => {
     expect(deliveryFromRow(row({ url: "javascript:alert(1)" }))?.url).toBe(
       null,

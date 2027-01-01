@@ -46,6 +46,11 @@ export function demoDeliveries(): Delivery[] {
       metadata: { title: "PULSE-42 retry failed payments" },
       status: "pushed",
     }),
+    row("demo-7", 40, {
+      kind: "deployment",
+      metadata: { environment: "Preview", provider: "vercel" },
+      status: "success",
+    }),
     row("demo-5", 95, {
       kind: "deployment",
       metadata: { environment: "staging" },

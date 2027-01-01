@@ -73,4 +73,94 @@ describe("GitHub webhook normalization", () => {
       })[0],
     ).toMatchObject({ metadata: { number: 18, title: "Checkout" }, status });
   });
+
+  describe("Vercel", () => {
+    const sha = "7ac5f0360c2457bd1796973f696c077907927c3e";
+    const url = "https://vercel.com/acme/checkout/8Z2Fxge86Dehe3aX6DR9";
+    const branch = (name: string, head = sha) => ({
+      commit: { sha: head },
+      name,
+    });
+    const status = (values: Record<string, unknown> = {}) =>
+      normalize("status", {
+        branches: [branch("main")],
+        commit: {
+          author: { login: "octocat" },
+          commit: { message: "RA-42 Checkout" },
+        },
+        context: "Vercel",
+        repository: { ...envelope.repository, default_branch: "main" },
+        sender: { login: "vercel[bot]" },
+        sha,
+        state: "success",
+        target_url: url,
+        updated_at: "2026-11-15T14:38:10Z",
+        ...values,
+      });
+
+    it("turns a commit status into a production deployment", () => {
+      expect(status()).toEqual([
+        {
+          action: "created",
+          actor_login: "octocat",
+          external_id: `vercel:${sha}`,
+          kind: "deployment",
+          metadata: { environment: "Production", provider: "vercel" },
+          occurred_at: "2026-11-15T14:38:10.000Z",
+          ref: "main",
+          status: "success",
+          task_keys: ["RA-42"],
+          url,
+        },
+      ]);
+    });
+
+    it("keeps a preview a preview after its branch is merged", () => {
+      const branches = [branch("main", "other"), branch("feature/RA-7")];
+      expect(status({ branches })[0]).toMatchObject({
+        metadata: { environment: "Preview" },
+        ref: "feature/RA-7",
+      });
+      expect(status({ branches: [] })[0]).toMatchObject({
+        metadata: { environment: "Preview" },
+        ref: sha,
+      });
+    });
+
+    it("separates projects that deploy the same commit", () => {
+      expect(status({ context: "Vercel – docs" })[0]).toMatchObject({
+        external_id: `vercel:${sha}:docs`,
+        metadata: { environment: "Production – docs" },
+      });
+    });
+
+    it.each(["Production", "Production – docs"])(
+      "stores a status and a GitHub deployment to %s as one row",
+      (environment) => {
+        const [deployment] = normalize("deployment_status", {
+          action: "created",
+          deployment: {
+            creator: { login: "vercel[bot]" },
+            environment,
+            ref: sha,
+            sha,
+          },
+          deployment_status: { id: 81, state: "success" },
+        });
+        const context = environment.replace("Production", "Vercel");
+        expect(deployment?.external_id).toBe(
+          status({ context })[0]?.external_id,
+        );
+        expect(deployment?.metadata).toEqual({
+          environment,
+          provider: "vercel",
+        });
+      },
+    );
+
+    it("ignores statuses that are not Vercel deployments", () => {
+      expect(status({ sender: { login: "octocat" } })).toEqual([]);
+      expect(status({ context: "ci/build" })).toEqual([]);
+    });
+  });
 });

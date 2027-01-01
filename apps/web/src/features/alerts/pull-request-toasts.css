@@ -1,0 +1,31 @@
+.pull-request-toasts {
+  bottom: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+  pointer-events: none;
+  position: fixed;
+  right: 1.25rem;
+  width: min(24rem, calc(100vw - 2.5rem));
+  z-index: 50;
+}
+
+.pull-request-toasts .pp-toast {
+  animation: pull-request-toast-in 220ms ease-out;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.pull-request-toasts a {
+  color: inherit;
+  display: inline-block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-top: 0.35rem;
+}
+
+@keyframes pull-request-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
