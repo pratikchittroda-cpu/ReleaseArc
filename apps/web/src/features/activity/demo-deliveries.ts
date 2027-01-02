@@ -7,24 +7,25 @@ import {
 const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
+const row = (
+  id: string,
+  minutes: number,
+  values: Partial<DeliveryRow> & Pick<DeliveryRow, "kind">,
+): DeliveryRow => ({
+  action: "completed",
+  actor_login: "sample-dev",
+  id,
+  metadata: {},
+  occurred_at: minutesAgo(minutes),
+  ref: "feature/PULSE-42-checkout",
+  status: null,
+  task_keys: ["PULSE-42"],
+  url: null,
+  ...values,
+});
+
 /** Sample events for the development-only demo workspace. */
 export function demoDeliveries(): Delivery[] {
-  const row = (
-    id: string,
-    minutes: number,
-    values: Partial<DeliveryRow> & Pick<DeliveryRow, "kind">,
-  ): DeliveryRow => ({
-    action: "completed",
-    actor_login: "sample-dev",
-    id,
-    metadata: {},
-    occurred_at: minutesAgo(minutes),
-    ref: "feature/PULSE-42-checkout",
-    status: null,
-    task_keys: ["PULSE-42"],
-    url: null,
-    ...values,
-  });
   return [
     row("demo-1", 4, {
       kind: "check_run",
@@ -68,4 +69,29 @@ export function demoDeliveries(): Delivery[] {
   ]
     .map(deliveryFromRow)
     .filter((delivery) => delivery !== null);
+}
+
+/** The same events plus a merged pull request, so every filter has a match. */
+export function demoActivity(): Delivery[] {
+  const mergedPullRequest = [
+    row("demo-8", 180, {
+      kind: "pull_request",
+      metadata: { number: 17, title: "Fix cart totals" },
+      ref: "fix/PULSE-38-cart-totals",
+      status: "merged",
+      task_keys: ["PULSE-38"],
+    }),
+    row("demo-9", 240, {
+      kind: "pull_request",
+      metadata: { number: 17, title: "Fix cart totals" },
+      ref: "fix/PULSE-38-cart-totals",
+      status: "open",
+      task_keys: ["PULSE-38"],
+    }),
+  ]
+    .map(deliveryFromRow)
+    .filter((delivery) => delivery !== null);
+  return [...demoDeliveries(), ...mergedPullRequest].sort((left, right) =>
+    right.occurredAt.localeCompare(left.occurredAt),
+  );
 }

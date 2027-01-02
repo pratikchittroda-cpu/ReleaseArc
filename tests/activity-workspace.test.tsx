@@ -13,7 +13,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ActivityWorkspace } from "../apps/web/src/features/activity/activity-workspace.js";
 import {
+  branchNames,
+  createDeliveryRepository,
   deliveryFromRow,
+  pullRequestsInState,
   type DeliveryRepository,
   type DeliveryRow,
 } from "../apps/web/src/features/activity/delivery-repository.js";
@@ -53,7 +56,11 @@ function setup(
   render(
     <MemoryRouter>
       <ActivityWorkspace
-        repository={{ connection: async () => connection, list }}
+        repository={{
+          branches: async () => ["feature/RA-42", "main"],
+          connection: async () => connection,
+          list,
+        }}
         scope={{ organizationId: "organization-1", projectId: "project-1" }}
         subscribe={(_projectId, _tables, nextHandlers) => {
           handlers = nextHandlers;
@@ -77,7 +84,9 @@ describe("live GitHub activity", () => {
       name: "#18 Improve checkout",
     });
     expect(link.getAttribute("href")).toContain("/pull/18");
-    expect(screen.getByText("feature/RA-42")).toBeTruthy();
+    expect(
+      screen.getByText("feature/RA-42", { selector: "code" }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "RA-42" }).getAttribute("href"),
     ).toBe("/app/tasks?q=RA-42");
@@ -104,6 +113,137 @@ describe("live GitHub activity", () => {
         expect.objectContaining({ kind: "deployment" }),
       ),
     );
+  });
+
+  it("filters pull requests by status and source branch", async () => {
+    const { list } = setup([row()]);
+    await screen.findByText("#18 Improve checkout");
+    expect(screen.queryByLabelText("Status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pull requests" }));
+    fireEvent.change(screen.getByLabelText("Status"), {
+      target: { value: "not_merged" },
+    });
+    fireEvent.change(screen.getByLabelText("From branch"), {
+      target: { value: "main" },
+    });
+    await vi.waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          branch: "main",
+          kind: "pull_request",
+          state: "not_merged",
+        }),
+      ),
+    );
+
+    // Status belongs to pull requests; the branch applies to every kind.
+    fireEvent.click(screen.getByRole("button", { name: "Commits" }));
+    await vi.waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          branch: "main",
+          kind: "commit",
+          state: null,
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await vi.waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ branch: null, kind: "commit" }),
+      ),
+    );
+  });
+
+  it("says when nothing matches the filters", async () => {
+    const rows = [row()];
+    setup(rows);
+    await screen.findByText("#18 Improve checkout");
+    rows.length = 0;
+    fireEvent.change(screen.getByLabelText("Branch"), {
+      target: { value: "main" },
+    });
+    expect(
+      await screen.findByText("No activity matches these filters."),
+    ).toBeTruthy();
+  });
+
+  it("uses each pull request's newest status", () => {
+    const pullRequest = (
+      id: string,
+      number: number,
+      status: string,
+      repository_id = "repository-1",
+    ) =>
+      deliveryFromRow(
+        row({ id, metadata: { number }, repository_id, status }),
+      )!;
+    const events = [
+      pullRequest("merged-2", 2, "merged"),
+      pullRequest("closed-3", 3, "closed"),
+      pullRequest("open-4", 4, "open"),
+      pullRequest("old-3", 3, "open"),
+      pullRequest("old-2", 2, "opened"),
+      pullRequest("other-repository", 2, "open", "repository-2"),
+      deliveryFromRow(row({ id: "commit", kind: "commit" }))!,
+    ];
+    const ids = (state: Parameters<typeof pullRequestsInState>[1]) =>
+      pullRequestsInState(events, state).map(({ id }) => id);
+    expect(ids("merged")).toEqual(["merged-2"]);
+    expect(ids("closed")).toEqual(["closed-3"]);
+    expect(ids("open")).toEqual(["open-4", "other-repository"]);
+    expect(ids("not_merged")).toEqual([
+      "closed-3",
+      "open-4",
+      "other-repository",
+    ]);
+  });
+
+  it("lists each branch once, without tags or commit IDs", () => {
+    expect(
+      branchNames([
+        { kind: "commit", ref: "refs/heads/main" },
+        { kind: "check_run", ref: "main" },
+        { kind: "pull_request", ref: "feature/RA-42" },
+        { kind: "release", ref: "v1.0" },
+        { kind: "commit", ref: "refs/tags/v1.0" },
+        { kind: "deployment", ref: "a".repeat(40) },
+        { kind: "branch", ref: null },
+      ]),
+    ).toEqual(["main", "feature/RA-42"]);
+  });
+
+  it("finds a branch under both stored names and pages the results", async () => {
+    const calls: unknown[][] = [];
+    const rows = [1, 2, 3].map((number) =>
+      row({ id: `pr-${number}`, metadata: { number }, status: "merged" }),
+    );
+    const query: unknown = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          name === "then"
+            ? (resolve: (value: unknown) => void) =>
+                resolve({ data: rows, error: null })
+            : (...args: unknown[]) => {
+                calls.push([name, ...args]);
+                return query;
+              },
+      },
+    );
+    const repository = createDeliveryRepository({
+      from: () => query,
+    } as unknown as Parameters<typeof createDeliveryRepository>[0]);
+    const page = await repository.list(
+      { organizationId: "organization-1", projectId: "project-1" },
+      { branch: "main", kind: "pull_request", limit: 2, state: "merged" },
+    );
+    expect(calls).toContainEqual(["in", "ref", ["main", "refs/heads/main"]]);
+    expect(page.deliveries.map(({ id }) => id)).toEqual(["pr-1", "pr-2"]);
+    expect(page.hasMore).toBe(true);
   });
 
   it("explains missing and unverified repository connections", async () => {
