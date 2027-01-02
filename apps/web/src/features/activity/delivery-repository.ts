@@ -36,12 +36,19 @@ export interface DeliveryRow {
 
 export interface Delivery {
   actor: string | null;
+  /** Who opened the pull request. Unknown for other kinds. */
+  author: string | null;
+  /** The branch that a pull request merges into. */
+  base: string | null;
   id: string;
   kind: DeliveryKind;
+  /** The pull request number, also set for its reviews. */
+  number: string | null;
   occurredAt: string;
   /** Same for every event of one pull request; null for other kinds. */
   pullRequestKey: string | null;
   ref: string | null;
+  repositoryId: string;
   status: string;
   statusLabel: string;
   taskKeys: string[];
@@ -60,10 +67,26 @@ export const PULL_REQUEST_STATES = [
 export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
 
 export interface DeliveryFilter {
+  /** Applies to pull requests only. */
+  base: string | null;
   branch: string | null;
+  /** First day to include, as YYYY-MM-DD in the reader's time zone. */
+  from: string | null;
   kind: DeliveryKind | null;
+  person: string | null;
+  /** Part of a title, or a pull request number. */
+  search: string | null;
   /** Applies to pull requests only. */
   state: PullRequestState | null;
+  /** Last day to include. */
+  to: string | null;
+}
+
+/** Values seen in recent activity, newest first. */
+export interface DeliveryOptions {
+  bases: string[];
+  branches: string[];
+  people: string[];
 }
 
 export interface DeliveryPage {
@@ -77,16 +100,15 @@ export interface GithubConnection {
 }
 
 export interface DeliveryRepository {
-  /** Branch names seen in recent activity, newest first. */
-  branches: (
-    scope: DeliveryScope,
-    kind: DeliveryKind | null,
-  ) => Promise<string[]>;
   connection: (scope: DeliveryScope) => Promise<GithubConnection>;
   list: (
     scope: DeliveryScope,
     options: DeliveryFilter & { limit: number },
   ) => Promise<DeliveryPage>;
+  options: (
+    scope: DeliveryScope,
+    kind: DeliveryKind | null,
+  ) => Promise<DeliveryOptions>;
 }
 
 // The API returns at most 1,000 rows for one request.
@@ -161,19 +183,32 @@ function deliveryTitle(kind: DeliveryKind, row: DeliveryRow, ref: string) {
 export function deliveryFromRow(row: DeliveryRow): Delivery | null {
   if (!isDeliveryKind(row.kind)) return null;
   const ref = row.ref?.replace(/^refs\/(heads|tags)\//u, "") ?? null;
-  const number = row.metadata?.number;
+  const text = (key: string) => {
+    const value = row.metadata?.[key];
+    return typeof value === "string" && value ? value : null;
+  };
+  const number =
+    typeof row.metadata?.number === "number" ||
+    typeof row.metadata?.number === "string"
+      ? String(row.metadata.number)
+      : null;
+  const repositoryId = row.repository_id ?? "";
   const status = (row.status ?? row.action).toLowerCase();
   const label = status.replaceAll("_", " ");
   return {
     actor: row.actor_login,
+    author: text("author"),
+    base: text("base"),
     id: row.id,
     kind: row.kind,
+    number,
     occurredAt: row.occurred_at,
     pullRequestKey:
-      row.kind === "pull_request" && number !== undefined
-        ? `${row.repository_id ?? ""}#${String(number)}`
+      row.kind === "pull_request" && number !== null
+        ? `${repositoryId}#${number}`
         : null,
     ref,
+    repositoryId,
     status,
     statusLabel: `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`,
     taskKeys: row.task_keys ?? [],
@@ -213,6 +248,51 @@ export function pullRequestsInState(
   });
 }
 
+/** "18" and "#18" mean a pull request number. Other text is part of a title. */
+function searchNumber(search: string) {
+  return /^#?(\d+)$/u.exec(search.trim())?.[1] ?? null;
+}
+
+/** The start of a day in the reader's time zone, or of the day after it. */
+function startOfDay(day: string, daysLater = 0) {
+  const date = new Date(`${day}T00:00:00`);
+  date.setDate(date.getDate() + daysLater);
+  return date;
+}
+
+/** Applies every filter to deliveries that are sorted newest first. */
+export function filterDeliveries(
+  deliveries: Delivery[],
+  filter: DeliveryFilter,
+) {
+  const { base, branch, from, kind, person, search, state, to } = filter;
+  const onBranch = branch
+    ? deliveries.filter(({ ref }) => ref === branch)
+    : deliveries;
+  const candidates = state
+    ? pullRequestsInState(onBranch, state)
+    : onBranch.filter((delivery) => !kind || delivery.kind === kind);
+  const number = search ? searchNumber(search) : null;
+  return candidates.filter((delivery) => {
+    const time = Date.parse(delivery.occurredAt);
+    return (
+      (!base || delivery.base === base) &&
+      (!person ||
+        delivery.actor === person ||
+        // One row stands for the whole pull request here.
+        (state !== null && delivery.author === person)) &&
+      (!search ||
+        (number
+          ? delivery.number === number
+          : delivery.title
+              .toLowerCase()
+              .includes(search.trim().toLowerCase()))) &&
+      (!from || time >= startOfDay(from).getTime()) &&
+      (!to || time < startOfDay(to, 1).getTime())
+    );
+  });
+}
+
 /** Releases use tags, and some deployments name a commit instead of a branch. */
 export function branchNames(rows: Array<Pick<DeliveryRow, "kind" | "ref">>) {
   const names = rows.flatMap(({ kind, ref }) =>
@@ -226,23 +306,35 @@ export function branchNames(rows: Array<Pick<DeliveryRow, "kind" | "ref">>) {
   return [...new Set(names)];
 }
 
+function unique(values: Array<string | null>) {
+  return [...new Set(values.filter((value) => value !== null))];
+}
+
 export function createDeliveryRepository(
   client: SupabaseClient = supabase,
 ): DeliveryRepository {
   return {
-    async branches({ organizationId, projectId }, kind) {
+    async options({ organizationId, projectId }, kind) {
       let query = client
         .from("delivery_objects")
-        .select("kind, ref")
+        .select("kind, ref, actor_login, base:metadata->>base")
         .eq("organization_id", organizationId)
-        .eq("project_id", projectId)
-        .not("ref", "is", null);
+        .eq("project_id", projectId);
       if (kind) query = query.eq("kind", kind);
       const { data, error } = await query
         .order("occurred_at", { ascending: false })
         .limit(MAX_ROWS);
       if (error) throw new Error(error.message);
-      return branchNames(data ?? []);
+      const rows = (data ?? []) as unknown as Array<
+        Pick<DeliveryRow, "actor_login" | "kind" | "ref"> & {
+          base: string | null;
+        }
+      >;
+      return {
+        bases: unique(rows.map(({ base }) => base)),
+        branches: branchNames(rows),
+        people: unique(rows.map(({ actor_login }) => actor_login)),
+      };
     },
     async connection({ organizationId, projectId }) {
       const { data, error } = await client
@@ -258,7 +350,8 @@ export function createDeliveryRepository(
         needsReconnect: rows.some((row) => row.github_repository_id === null),
       };
     },
-    async list({ organizationId, projectId }, { branch, kind, limit, state }) {
+    async list({ organizationId, projectId }, { limit, ...filter }) {
+      const { base, branch, from, kind, person, search, state, to } = filter;
       let query = client
         .from("delivery_objects")
         .select(
@@ -270,6 +363,23 @@ export function createDeliveryRepository(
       else if (kind) query = query.eq("kind", kind);
       // Pushes are stored with the full ref, other events with the short name.
       if (branch) query = query.in("ref", [branch, `refs/heads/${branch}`]);
+      // A pull request's status comes from all its events, so the other
+      // filters are applied to its newest one afterwards.
+      if (!state) {
+        if (base) query = query.eq("metadata->>base", base);
+        if (person) query = query.eq("actor_login", person);
+        if (from) {
+          query = query.gte("occurred_at", startOfDay(from).toISOString());
+        }
+        if (to)
+          query = query.lt("occurred_at", startOfDay(to, 1).toISOString());
+        const number = search ? searchNumber(search) : null;
+        if (number) query = query.eq("metadata->>number", number);
+        else if (search) {
+          const literal = search.trim().replace(/[\\%_]/gu, "\\$&");
+          query = query.ilike("metadata->>title", `%${literal}%`);
+        }
+      }
       const { data, error } = await query
         .order("occurred_at", { ascending: false })
         .order("created_at", { ascending: false })
@@ -278,9 +388,9 @@ export function createDeliveryRepository(
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as DeliveryRow[];
       if (state) {
-        const pullRequests = pullRequestsInState(
+        const pullRequests = filterDeliveries(
           rows.map(deliveryFromRow).filter((delivery) => delivery !== null),
-          state,
+          filter,
         );
         return {
           deliveries: pullRequests.slice(0, limit),

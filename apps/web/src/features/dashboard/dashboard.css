@@ -224,6 +224,7 @@
 }
 
 .dashboard-risks,
+.dashboard-waiting,
 .dashboard-events {
   list-style: none;
   margin: 0;
@@ -231,6 +232,7 @@
 }
 
 .dashboard-risks a,
+.dashboard-waiting li,
 .dashboard-events li {
   align-items: flex-start;
   display: grid;
@@ -292,6 +294,30 @@
   display: grid;
   font-size: 0.82rem;
   justify-items: end;
+}
+
+.dashboard-waiting li + li,
+.dashboard-waiting-more {
+  border-top: 1px solid var(--line);
+}
+
+.dashboard-waiting a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dashboard-waiting-time {
+  font-family: var(--font-display);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dashboard-waiting-more summary {
+  color: var(--spruce-600);
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding-top: 0.75rem;
 }
 
 .dashboard-events time {

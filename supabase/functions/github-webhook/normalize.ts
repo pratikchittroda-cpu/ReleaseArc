@@ -200,7 +200,15 @@ export function normalizeEvent(
           action,
           String(number),
         ),
-        metadata: { number, title: firstLine(textAt(pullRequest, "title")) },
+        metadata: {
+          author: textAt(recordAt(pullRequest, "user"), "login"),
+          base: textAt(recordAt(pullRequest, "base"), "ref"),
+          created_at: textAt(pullRequest, "created_at"),
+          draft: pullRequest.draft === true,
+          merged_at: textAt(pullRequest, "merged_at"),
+          number,
+          title: firstLine(textAt(pullRequest, "title")),
+        },
         occurred_at: safeDate(
           textAt(pullRequest, "updated_at"),
           textAt(pullRequest, "created_at"),
@@ -262,6 +270,7 @@ export function normalizeEvent(
           ...eventBase(payload, deliveryId, "commit", "pushed", sha),
           metadata: {
             commit_count: commits.length,
+            committed_at: textAt(candidate, "timestamp"),
             title: firstLine(textAt(candidate, "message")),
           },
           ref,
@@ -297,7 +306,11 @@ export function normalizeEvent(
     return [
       {
         ...eventBase(payload, deliveryId, "check_run", action, id),
-        metadata: { name: textAt(checkRun, "name") },
+        metadata: {
+          completed_at: textAt(checkRun, "completed_at"),
+          name: textAt(checkRun, "name"),
+          started_at: textAt(checkRun, "started_at"),
+        },
         occurred_at: safeDate(
           textAt(checkRun, "completed_at"),
           textAt(checkRun, "started_at"),

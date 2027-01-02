@@ -19,6 +19,7 @@ const navigationGroups = [
     items: [
       { end: true, icon: "overview", label: "Overview", to: "/app" },
       { end: false, icon: "activity", label: "Activity", to: "/app/activity" },
+      { end: false, icon: "insights", label: "Insights", to: "/app/insights" },
       {
         end: false,
         icon: "notifications",

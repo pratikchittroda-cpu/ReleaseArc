@@ -76,14 +76,25 @@ export function demoActivity(): Delivery[] {
   const mergedPullRequest = [
     row("demo-8", 180, {
       kind: "pull_request",
-      metadata: { number: 17, title: "Fix cart totals" },
+      actor_login: "sample-lead",
+      metadata: {
+        author: "sample-dev",
+        base: "main",
+        number: 17,
+        title: "Fix cart totals",
+      },
       ref: "fix/PULSE-38-cart-totals",
       status: "merged",
       task_keys: ["PULSE-38"],
     }),
     row("demo-9", 240, {
       kind: "pull_request",
-      metadata: { number: 17, title: "Fix cart totals" },
+      metadata: {
+        author: "sample-dev",
+        base: "main",
+        number: 17,
+        title: "Fix cart totals",
+      },
       ref: "fix/PULSE-38-cart-totals",
       status: "open",
       task_keys: ["PULSE-38"],
@@ -91,7 +102,14 @@ export function demoActivity(): Delivery[] {
   ]
     .map(deliveryFromRow)
     .filter((delivery) => delivery !== null);
-  return [...demoDeliveries(), ...mergedPullRequest].sort((left, right) =>
+  const sample = demoDeliveries().map((delivery) =>
+    delivery.kind === "pull_request"
+      ? { ...delivery, author: "sample-dev", base: "main" }
+      : delivery.kind === "review"
+        ? { ...delivery, actor: "sample-lead" }
+        : delivery,
+  );
+  return [...sample, ...mergedPullRequest].sort((left, right) =>
     right.occurredAt.localeCompare(left.occurredAt),
   );
 }

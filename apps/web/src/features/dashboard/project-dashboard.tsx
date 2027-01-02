@@ -16,6 +16,10 @@ import { Badge } from "@releasearc/ui";
 
 import { ArcTicks } from "../../app/arc-ticks.js";
 import { StatusPunches } from "../../app/ticket.js";
+import {
+  WaitingForReview,
+  type WaitingPullRequest,
+} from "./waiting-for-review.js";
 import "./dashboard.css";
 
 interface DashboardTask {
@@ -39,6 +43,8 @@ export interface DashboardSnapshot {
   risks: DeliveryRisk[];
   tasks: DashboardTask[];
   totalTaskCount: number;
+  /** Missing when the list could not be loaded. */
+  waitingForReview?: WaitingPullRequest[];
 }
 
 function formatEventType(eventType: string) {
@@ -272,6 +278,10 @@ export function ProjectDashboard({
           </dl>
         </div>
       </section>
+
+      {snapshot.waitingForReview ? (
+        <WaitingForReview pullRequests={snapshot.waitingForReview} />
+      ) : null}
 
       <div className="dashboard-columns">
         <section aria-labelledby="risk-title" className="activity-panel">

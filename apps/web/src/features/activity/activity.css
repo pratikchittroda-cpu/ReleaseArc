@@ -27,7 +27,8 @@
   min-width: 0;
 }
 
-.delivery-selects {
+.delivery-selects,
+.delivery-dates {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -47,13 +48,17 @@
   white-space: nowrap;
 }
 
-.delivery-selects select.pp-input {
+.delivery-selects .pp-input {
   font-size: 0.86rem;
   min-height: 2.35rem;
   min-width: 0;
   padding-block: 0.4rem;
   width: auto;
-  max-width: 19rem;
+  max-width: 13rem;
+}
+
+.delivery-selects .delivery-search {
+  flex: 0 1 13rem;
 }
 
 .delivery-filters button {
@@ -178,6 +183,53 @@
   text-align: right;
 }
 
+.delivery-latest-danger {
+  color: var(--coral-ink);
+  font-weight: 600;
+}
+
+.delivery-toggle {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 0.35rem;
+  color: var(--spruce-700);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 600;
+  gap: 0.2rem;
+  padding: 0.15rem 0;
+}
+
+.delivery-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.delivery-toggle svg {
+  transition: rotate 120ms ease;
+}
+
+.delivery-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.delivery-list .delivery-list {
+  border-left: 2px solid var(--line);
+  grid-column: 2 / -1;
+  padding-left: 1rem;
+}
+
+.delivery-list .delivery-list li {
+  padding: 0.6rem 0;
+}
+
+/* The row above already names the branch and the task. */
+.delivery-list .delivery-list .delivery-meta > :not(:first-child) {
+  display: none;
+}
+
 .delivery-empty {
   padding: 1.5rem 0;
 }
@@ -193,22 +245,42 @@
 }
 
 @media (max-width: 640px) {
-  .delivery-selects,
-  .delivery-selects label {
+  .delivery-filter-bar,
+  .delivery-dates {
     width: 100%;
   }
 
-  .delivery-selects label > span {
-    flex: 0 0 5.5rem;
+  .delivery-selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .delivery-selects select.pp-input {
-    flex: 1;
+  .delivery-dates {
+    display: contents;
+  }
+
+  .delivery-selects label {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .delivery-selects .pp-input {
     max-width: none;
+    width: 100%;
+  }
+
+  .delivery-selects .delivery-search {
+    grid-column: 1 / -1;
   }
 
   .delivery-list li {
     grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .delivery-list .delivery-list {
+    grid-column: 1 / -1;
+    padding-left: 0.75rem;
   }
 
   .delivery-list time {
