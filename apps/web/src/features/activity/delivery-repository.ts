@@ -28,6 +28,7 @@ export interface DeliveryRow {
   metadata: Record<string, unknown> | null;
   occurred_at: string;
   ref: string | null;
+  repository_id?: string;
   status: string | null;
   task_keys: string[] | null;
   url: string | null;
@@ -38,12 +39,31 @@ export interface Delivery {
   id: string;
   kind: DeliveryKind;
   occurredAt: string;
+  /** Same for every event of one pull request; null for other kinds. */
+  pullRequestKey: string | null;
   ref: string | null;
+  status: string;
   statusLabel: string;
   taskKeys: string[];
   title: string;
   tone: DeliveryTone;
   url: string | null;
+}
+
+export const PULL_REQUEST_STATES = [
+  "merged",
+  "not_merged",
+  "open",
+  "closed",
+] as const;
+
+export type PullRequestState = (typeof PULL_REQUEST_STATES)[number];
+
+export interface DeliveryFilter {
+  branch: string | null;
+  kind: DeliveryKind | null;
+  /** Applies to pull requests only. */
+  state: PullRequestState | null;
 }
 
 export interface DeliveryPage {
@@ -57,12 +77,20 @@ export interface GithubConnection {
 }
 
 export interface DeliveryRepository {
+  /** Branch names seen in recent activity, newest first. */
+  branches: (
+    scope: DeliveryScope,
+    kind: DeliveryKind | null,
+  ) => Promise<string[]>;
   connection: (scope: DeliveryScope) => Promise<GithubConnection>;
   list: (
     scope: DeliveryScope,
-    options: { kind: DeliveryKind | null; limit: number },
+    options: DeliveryFilter & { limit: number },
   ) => Promise<DeliveryPage>;
 }
+
+// The API returns at most 1,000 rows for one request.
+const MAX_ROWS = 1_000;
 
 const failedStatuses = new Set([
   "action_required",
@@ -133,6 +161,7 @@ function deliveryTitle(kind: DeliveryKind, row: DeliveryRow, ref: string) {
 export function deliveryFromRow(row: DeliveryRow): Delivery | null {
   if (!isDeliveryKind(row.kind)) return null;
   const ref = row.ref?.replace(/^refs\/(heads|tags)\//u, "") ?? null;
+  const number = row.metadata?.number;
   const status = (row.status ?? row.action).toLowerCase();
   const label = status.replaceAll("_", " ");
   return {
@@ -140,7 +169,12 @@ export function deliveryFromRow(row: DeliveryRow): Delivery | null {
     id: row.id,
     kind: row.kind,
     occurredAt: row.occurred_at,
+    pullRequestKey:
+      row.kind === "pull_request" && number !== undefined
+        ? `${row.repository_id ?? ""}#${String(number)}`
+        : null,
     ref,
+    status,
     statusLabel: `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`,
     taskKeys: row.task_keys ?? [],
     title: deliveryTitle(row.kind, row, ref ?? ""),
@@ -150,10 +184,66 @@ export function deliveryFromRow(row: DeliveryRow): Delivery | null {
   };
 }
 
+function matchesState(status: string, state: PullRequestState) {
+  switch (state) {
+    case "merged":
+    case "closed":
+      return status === state;
+    case "not_merged":
+      return status !== "merged";
+    case "open":
+      return status !== "merged" && status !== "closed";
+  }
+}
+
+/**
+ * Every webhook adds an event, so a merged pull request still has an older
+ * "open" one. Compare only the newest event of each pull request.
+ * Expects deliveries sorted newest first.
+ */
+export function pullRequestsInState(
+  deliveries: Delivery[],
+  state: PullRequestState,
+) {
+  const seen = new Set<string>();
+  return deliveries.filter(({ pullRequestKey, status }) => {
+    if (!pullRequestKey || seen.has(pullRequestKey)) return false;
+    seen.add(pullRequestKey);
+    return matchesState(status, state);
+  });
+}
+
+/** Releases use tags, and some deployments name a commit instead of a branch. */
+export function branchNames(rows: Array<Pick<DeliveryRow, "kind" | "ref">>) {
+  const names = rows.flatMap(({ kind, ref }) =>
+    !ref ||
+    kind === "release" ||
+    ref.startsWith("refs/tags/") ||
+    /^[0-9a-f]{40}$/u.test(ref)
+      ? []
+      : [ref.replace(/^refs\/heads\//u, "")],
+  );
+  return [...new Set(names)];
+}
+
 export function createDeliveryRepository(
   client: SupabaseClient = supabase,
 ): DeliveryRepository {
   return {
+    async branches({ organizationId, projectId }, kind) {
+      let query = client
+        .from("delivery_objects")
+        .select("kind, ref")
+        .eq("organization_id", organizationId)
+        .eq("project_id", projectId)
+        .not("ref", "is", null);
+      if (kind) query = query.eq("kind", kind);
+      const { data, error } = await query
+        .order("occurred_at", { ascending: false })
+        .limit(MAX_ROWS);
+      if (error) throw new Error(error.message);
+      return branchNames(data ?? []);
+    },
     async connection({ organizationId, projectId }) {
       const { data, error } = await client
         .from("repositories")
@@ -168,21 +258,35 @@ export function createDeliveryRepository(
         needsReconnect: rows.some((row) => row.github_repository_id === null),
       };
     },
-    async list({ organizationId, projectId }, { kind, limit }) {
+    async list({ organizationId, projectId }, { branch, kind, limit, state }) {
       let query = client
         .from("delivery_objects")
         .select(
-          "id, kind, action, actor_login, ref, status, url, task_keys, metadata, occurred_at",
+          "id, kind, action, actor_login, ref, repository_id, status, url, task_keys, metadata, occurred_at",
         )
         .eq("organization_id", organizationId)
         .eq("project_id", projectId);
-      if (kind) query = query.eq("kind", kind);
+      if (state) query = query.eq("kind", "pull_request");
+      else if (kind) query = query.eq("kind", kind);
+      // Pushes are stored with the full ref, other events with the short name.
+      if (branch) query = query.in("ref", [branch, `refs/heads/${branch}`]);
       const { data, error } = await query
         .order("occurred_at", { ascending: false })
+        .order("created_at", { ascending: false })
         .order("id", { ascending: false })
-        .limit(limit + 1);
+        .limit(state ? MAX_ROWS : limit + 1);
       if (error) throw new Error(error.message);
       const rows = (data ?? []) as DeliveryRow[];
+      if (state) {
+        const pullRequests = pullRequestsInState(
+          rows.map(deliveryFromRow).filter((delivery) => delivery !== null),
+          state,
+        );
+        return {
+          deliveries: pullRequests.slice(0, limit),
+          hasMore: pullRequests.length > limit,
+        };
+      }
       return {
         deliveries: rows
           .slice(0, limit)

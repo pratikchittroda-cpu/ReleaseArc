@@ -5,17 +5,30 @@ import { useAuth } from "../app/auth-context.js";
 import { useOrganization } from "../app/organization-context.js";
 import { useProject } from "../app/project-context.js";
 import {
+  ActivityFilters,
   ActivityWorkspace,
   DeliveryList,
-  KindFilter,
+  NO_FILTER,
+  NoMatches,
 } from "../features/activity/activity-workspace.js";
-import { demoDeliveries } from "../features/activity/demo-deliveries.js";
-import type { DeliveryKind } from "../features/activity/delivery-repository.js";
+import { demoActivity } from "../features/activity/demo-deliveries.js";
+import {
+  branchNames,
+  pullRequestsInState,
+} from "../features/activity/delivery-repository.js";
 import "../features/activity/activity.css";
 
 function DemoActivity() {
-  const [deliveries] = useState(demoDeliveries);
-  const [kind, setKind] = useState<DeliveryKind | null>(null);
+  const [deliveries] = useState(demoActivity);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const { branch, kind, state } = filter;
+  const ofKind = deliveries.filter(
+    (delivery) => !kind || delivery.kind === kind,
+  );
+  const onBranch = ofKind.filter(
+    (delivery) => !branch || delivery.ref === branch,
+  );
+  const shown = state ? pullRequestsInState(onBranch, state) : onBranch;
 
   return (
     <div className="delivery-workspace">
@@ -23,13 +36,13 @@ function DemoActivity() {
         This is sample data. Sign in and connect a repository to see your own
         GitHub activity.
       </p>
-      <KindFilter onChange={setKind} value={kind} />
+      <ActivityFilters
+        branches={branchNames(ofKind)}
+        onChange={setFilter}
+        value={filter}
+      />
       <section className="activity-panel">
-        <DeliveryList
-          deliveries={deliveries.filter(
-            (delivery) => !kind || delivery.kind === kind,
-          )}
-        />
+        {shown.length > 0 ? <DeliveryList deliveries={shown} /> : <NoMatches />}
       </section>
     </div>
   );
