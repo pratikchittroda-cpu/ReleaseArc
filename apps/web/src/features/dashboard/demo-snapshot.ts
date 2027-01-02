@@ -1,4 +1,5 @@
 import type { DashboardSnapshot } from "./project-dashboard.js";
+import type { WaitingPullRequest } from "./waiting-for-review.js";
 
 const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
@@ -65,4 +66,27 @@ export function demoSnapshot(): DashboardSnapshot {
     ],
     totalTaskCount: 34,
   };
+}
+
+/** Sample pull requests for the development-only demo workspace. */
+export function demoWaitingForReview(): WaitingPullRequest[] {
+  const waiting = (
+    number: number,
+    title: string,
+    branch: string,
+    minutes: number,
+  ) => ({
+    author: "sample-dev",
+    branch,
+    number,
+    repositoryId: "sample",
+    title,
+    url: null,
+    waitingSince: minutesAgo(minutes),
+  });
+  return [
+    waiting(19, "Rotate webhook secrets", "chore/PULSE-45-secrets", 6000),
+    waiting(21, "Show tax on receipts", "feature/PULSE-47-tax", 1900),
+    waiting(22, "Update the setup guide", "docs/setup-guide", 35),
+  ];
 }

@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router-dom";
 import {
+  ChevronDown,
   CircleCheck,
   GitBranch,
   GitCommitHorizontal,
@@ -13,12 +20,19 @@ import {
 } from "lucide-react";
 import { Badge, Button } from "@releasearc/ui";
 
+import { NO_FILTER, useActivityFilter } from "./activity-filter.js";
+import {
+  canGroup,
+  groupDeliveries,
+  type DeliveryGroup,
+} from "./delivery-groups.js";
 import {
   deliveryRepository,
   type Delivery,
   PULL_REQUEST_STATES,
   type DeliveryFilter,
   type DeliveryKind,
+  type DeliveryOptions,
   type DeliveryRepository,
   type DeliveryScope,
   type GithubConnection,
@@ -30,7 +44,9 @@ import {
   type SubscribeToProject,
 } from "./project-realtime.js";
 
-const PAGE_SIZE = 30;
+// Several events usually share one row.
+const PAGE_SIZE = 60;
+const NO_OPTIONS: DeliveryOptions = { bases: [], branches: [], people: [] };
 
 const kinds: Record<DeliveryKind, { icon: LucideIcon; label: string }> = {
   pull_request: { icon: GitPullRequest, label: "Pull requests" },
@@ -57,12 +73,6 @@ const stateLabels: Record<PullRequestState, string> = {
   not_merged: "Not merged",
   open: "Open",
   closed: "Closed without merging",
-};
-
-export const NO_FILTER: DeliveryFilter = {
-  branch: null,
-  kind: null,
-  state: null,
 };
 
 const liveLabels: Record<ProjectRealtimeState, string> = {
@@ -105,25 +115,93 @@ export function KindFilter({
   );
 }
 
-export function ActivityFilters({
-  branches,
+const SEARCH_DELAY_MS = 300;
+
+function SearchFilter({
   onChange,
   value,
 }: {
-  branches: string[];
+  onChange: (search: string | null) => void;
+  value: string | null;
+}) {
+  const [text, setText] = useState(value ?? "");
+  const submit = useRef(onChange);
+  useEffect(() => {
+    submit.current = onChange;
+  });
+  useEffect(() => setText(value ?? ""), [value]);
+  useEffect(() => {
+    const next = text.trim() || null;
+    if (next === value) return undefined;
+    const timer = setTimeout(() => submit.current(next), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [text, value]);
+  return (
+    <input
+      aria-label="Search by title or pull request number"
+      className="pp-input delivery-search"
+      maxLength={200}
+      onChange={(event) => setText(event.target.value)}
+      placeholder="Title or #number"
+      type="search"
+      value={text}
+    />
+  );
+}
+
+function ChoiceFilter({
+  all,
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  all: string;
+  label: string;
+  onChange: (value: string | null) => void;
+  options: string[];
+  value: string | null;
+}) {
+  // Keep the chosen value listed even when this kind has no events for it.
+  const choices =
+    value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <label>
+      <span>{label}</span>
+      <select
+        className="pp-input"
+        onChange={(event) => onChange(event.target.value || null)}
+        value={value ?? ""}
+      >
+        <option value="">{all}</option>
+        {choices.map((choice) => (
+          <option key={choice} value={choice}>
+            {choice}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function ActivityFilters({
+  onChange,
+  options,
+  value,
+}: {
   onChange: (filter: DeliveryFilter) => void;
+  options: DeliveryOptions;
   value: DeliveryFilter;
 }) {
-  const { branch, kind, state } = value;
-  // Keep the chosen branch listed even when this kind has no events on it.
-  const options =
-    branch && !branches.includes(branch) ? [branch, ...branches] : branches;
+  const { kind, state } = value;
+  const isPullRequest = kind === "pull_request";
   return (
     <div className="delivery-filter-bar">
       <KindFilter
         onChange={(nextKind) =>
           onChange({
-            branch,
+            ...value,
+            base: nextKind === "pull_request" ? value.base : null,
             kind: nextKind,
             state: nextKind === "pull_request" ? state : null,
           })
@@ -131,7 +209,11 @@ export function ActivityFilters({
         value={kind}
       />
       <div className="delivery-selects">
-        {kind === "pull_request" ? (
+        <SearchFilter
+          onChange={(search) => onChange({ ...value, search })}
+          value={value.search}
+        />
+        {isPullRequest ? (
           <label>
             <span>Status</span>
             <select
@@ -154,26 +236,58 @@ export function ActivityFilters({
             </select>
           </label>
         ) : null}
-        {kind !== "release" || branch ? (
-          <label>
-            <span>{kind === "pull_request" ? "From branch" : "Branch"}</span>
-            <select
-              className="pp-input"
-              onChange={(event) =>
-                onChange({ ...value, branch: event.target.value || null })
-              }
-              value={branch ?? ""}
-            >
-              <option value="">All branches</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
+        {kind !== "release" || value.branch ? (
+          <ChoiceFilter
+            all="All branches"
+            label={isPullRequest ? "From branch" : "Branch"}
+            onChange={(branch) => onChange({ ...value, branch })}
+            options={options.branches}
+            value={value.branch}
+          />
         ) : null}
-        {branch || state ? (
+        {isPullRequest ? (
+          <ChoiceFilter
+            all="All branches"
+            label="Into branch"
+            onChange={(base) => onChange({ ...value, base })}
+            options={options.bases}
+            value={value.base}
+          />
+        ) : null}
+        <ChoiceFilter
+          all="Everyone"
+          label="Person"
+          onChange={(person) => onChange({ ...value, person })}
+          options={options.people}
+          value={value.person}
+        />
+        <div className="delivery-dates">
+          <label>
+            <span>From date</span>
+            <input
+              className="pp-input"
+              max={value.to ?? undefined}
+              onChange={(event) =>
+                onChange({ ...value, from: event.target.value || null })
+              }
+              type="date"
+              value={value.from ?? ""}
+            />
+          </label>
+          <label>
+            <span>To date</span>
+            <input
+              className="pp-input"
+              min={value.from ?? undefined}
+              onChange={(event) =>
+                onChange({ ...value, to: event.target.value || null })
+              }
+              type="date"
+              value={value.to ?? ""}
+            />
+          </label>
+        </div>
+        {hasFilter(value) ? (
           <Button
             onClick={() => onChange({ ...NO_FILTER, kind })}
             size="sm"
@@ -187,56 +301,135 @@ export function ActivityFilters({
   );
 }
 
+/** Whether anything besides the kind of event is filtered. */
+function hasFilter(filter: DeliveryFilter) {
+  return Object.entries(filter).some(
+    ([key, value]) => key !== "kind" && value !== null,
+  );
+}
+
 export function NoMatches() {
   return (
     <p className="muted delivery-empty">No activity matches these filters.</p>
   );
 }
 
-export function DeliveryList({ deliveries }: { deliveries: Delivery[] }) {
+function DeliveryContent({
+  children,
+  delivery,
+  occurredAt = delivery.occurredAt,
+}: {
+  children?: ReactNode;
+  delivery: Delivery;
+  occurredAt?: string;
+}) {
+  const Icon = kinds[delivery.kind].icon;
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className={`delivery-icon delivery-icon-${delivery.tone}`}
+      >
+        <Icon size={17} strokeWidth={2} />
+      </span>
+      <div className="delivery-copy">
+        {delivery.url ? (
+          <a href={delivery.url} rel="noreferrer" target="_blank">
+            {delivery.title}
+          </a>
+        ) : (
+          <strong>{delivery.title}</strong>
+        )}
+        <span className="delivery-meta">
+          {delivery.actor ? <span>{delivery.actor}</span> : null}
+          {delivery.ref ? <code>{delivery.ref}</code> : null}
+          {delivery.base ? (
+            <span>
+              into <code>{delivery.base}</code>
+            </span>
+          ) : null}
+          {delivery.taskKeys.map((taskKey) => (
+            <Link
+              key={taskKey}
+              to={`/app/tasks?q=${encodeURIComponent(taskKey)}`}
+            >
+              {taskKey}
+            </Link>
+          ))}
+          {children}
+        </span>
+      </div>
+      <Badge tone={delivery.tone}>{delivery.statusLabel}</Badge>
+      <time dateTime={occurredAt} title={new Date(occurredAt).toLocaleString()}>
+        {relativeTime(occurredAt)}
+      </time>
+    </>
+  );
+}
+
+export function DeliveryList({
+  deliveries,
+  label = "GitHub activity",
+}: {
+  deliveries: Delivery[];
+  label?: string;
+}) {
+  return (
+    <ul aria-label={label} className="delivery-list">
+      {deliveries.map((delivery) => (
+        <li key={delivery.id}>
+          <DeliveryContent delivery={delivery} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DeliveryGroupItem({ group }: { group: DeliveryGroup }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { head, updates } = group;
+  const newest = updates[0] ?? head;
+  return (
+    <li>
+      <DeliveryContent delivery={head} occurredAt={newest.occurredAt}>
+        {newest.id === head.id ? null : (
+          <span className={`delivery-latest delivery-latest-${newest.tone}`}>
+            Latest: {newest.title}, {newest.statusLabel.toLowerCase()}
+          </span>
+        )}
+        {updates.length > 1 ? (
+          <button
+            aria-expanded={isOpen}
+            className="delivery-toggle"
+            onClick={() => setIsOpen((current) => !current)}
+            type="button"
+          >
+            {isOpen ? "Hide" : "Show"} {updates.length} updates
+            <ChevronDown aria-hidden="true" size={14} />
+          </button>
+        ) : null}
+      </DeliveryContent>
+      {isOpen && updates.length > 1 ? (
+        <DeliveryList deliveries={updates} label={`Updates of ${head.title}`} />
+      ) : null}
+    </li>
+  );
+}
+
+/** One row per pull request when the filter allows it, otherwise per event. */
+export function FilteredDeliveries({
+  deliveries,
+  filter,
+}: {
+  deliveries: Delivery[];
+  filter: DeliveryFilter;
+}) {
+  if (!canGroup(filter)) return <DeliveryList deliveries={deliveries} />;
   return (
     <ul aria-label="GitHub activity" className="delivery-list">
-      {deliveries.map((delivery) => {
-        const Icon = kinds[delivery.kind].icon;
-        return (
-          <li key={delivery.id}>
-            <span
-              aria-hidden="true"
-              className={`delivery-icon delivery-icon-${delivery.tone}`}
-            >
-              <Icon size={17} strokeWidth={2} />
-            </span>
-            <div className="delivery-copy">
-              {delivery.url ? (
-                <a href={delivery.url} rel="noreferrer" target="_blank">
-                  {delivery.title}
-                </a>
-              ) : (
-                <strong>{delivery.title}</strong>
-              )}
-              <span className="delivery-meta">
-                {delivery.actor ? <span>{delivery.actor}</span> : null}
-                {delivery.ref ? <code>{delivery.ref}</code> : null}
-                {delivery.taskKeys.map((taskKey) => (
-                  <Link
-                    key={taskKey}
-                    to={`/app/tasks?q=${encodeURIComponent(taskKey)}`}
-                  >
-                    {taskKey}
-                  </Link>
-                ))}
-              </span>
-            </div>
-            <Badge tone={delivery.tone}>{delivery.statusLabel}</Badge>
-            <time
-              dateTime={delivery.occurredAt}
-              title={new Date(delivery.occurredAt).toLocaleString()}
-            >
-              {relativeTime(delivery.occurredAt)}
-            </time>
-          </li>
-        );
-      })}
+      {groupDeliveries(deliveries).map((group) => (
+        <DeliveryGroupItem group={group} key={group.key} />
+      ))}
     </ul>
   );
 }
@@ -289,9 +482,9 @@ export function ActivityWorkspace({
   subscribe?: SubscribeToProject;
 }) {
   const { organizationId, projectId } = scope;
-  const [filter, setFilter] = useState(NO_FILTER);
-  const { branch, kind, state } = filter;
-  const [branches, setBranches] = useState<string[]>([]);
+  const [filter, setFilter] = useActivityFilter();
+  const { kind } = filter;
+  const [options, setOptions] = useState(NO_OPTIONS);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deliveries, setDeliveries] = useState<Delivery[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -307,16 +500,16 @@ export function ActivityWorkspace({
     const target = { organizationId, projectId };
     setIsLoading(true);
     try {
-      const [page, nextConnection, nextBranches] = await Promise.all([
-        repository.list(target, { branch, kind, limit, state }),
+      const [page, nextConnection, nextOptions] = await Promise.all([
+        repository.list(target, { ...filter, limit }),
         repository.connection(target),
-        repository.branches(target, kind),
+        repository.options(target, kind),
       ]);
       if (requestId !== requestSequence.current) return;
       setDeliveries(page.deliveries);
       setHasMore(page.hasMore);
       setConnection(nextConnection);
-      setBranches(nextBranches);
+      setOptions(nextOptions);
       setError(null);
     } catch (loadError) {
       if (requestId !== requestSequence.current) return;
@@ -328,7 +521,7 @@ export function ActivityWorkspace({
     } finally {
       if (requestId === requestSequence.current) setIsLoading(false);
     }
-  }, [branch, kind, limit, organizationId, projectId, repository, state]);
+  }, [filter, kind, limit, organizationId, projectId, repository]);
 
   const loadRef = useRef(load);
   useEffect(() => {
@@ -357,7 +550,7 @@ export function ActivityWorkspace({
     <div className="delivery-workspace">
       <div className="delivery-toolbar">
         <ActivityFilters
-          branches={branches}
+          options={options}
           onChange={(nextFilter) => {
             setFilter(nextFilter);
             setLimit(PAGE_SIZE);
@@ -399,8 +592,8 @@ export function ActivityWorkspace({
             <p className="muted delivery-empty">Loading activity…</p>
           )
         ) : deliveries.length > 0 ? (
-          <DeliveryList deliveries={deliveries} />
-        ) : branch || state ? (
+          <FilteredDeliveries deliveries={deliveries} filter={filter} />
+        ) : hasFilter(filter) ? (
           <NoMatches />
         ) : (
           <EmptyActivity connection={connection} kind={kind} />

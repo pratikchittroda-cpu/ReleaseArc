@@ -27,7 +27,10 @@ describe("GitHub webhook normalization", () => {
     ).toEqual([
       expect.objectContaining({
         external_id: "delivery-1:check_run:128620228",
-        metadata: { name: "Unit tests" },
+        metadata: {
+          completed_at: "2026-10-25T09:05:00Z",
+          name: "Unit tests",
+        },
         occurred_at: "2026-10-25T09:05:00.000Z",
         ref: "feature/RA-42-checkout",
         status: "failure",

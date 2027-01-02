@@ -14,6 +14,10 @@ import {
   type DashboardSnapshot,
 } from "./project-dashboard.js";
 import {
+  waitingFromRow,
+  type WaitingPullRequestRow,
+} from "./waiting-for-review.js";
+import {
   readDashboardSnapshot,
   writeDashboardSnapshot,
 } from "../../app/workspace-cache.js";
@@ -59,17 +63,21 @@ async function loadDashboardSnapshot(
   organizationId: string,
   projectId: string,
 ): Promise<DashboardSnapshot> {
-  const [{ data, error }, { data: riskData, error: riskError }] =
-    await Promise.all([
-      supabase.rpc("get_project_dashboard_snapshot", {
-        target_organization_id: organizationId,
-        target_project_id: projectId,
-      }),
-      supabase.rpc("get_project_delivery_risks", {
-        target_organization_id: organizationId,
-        target_project_id: projectId,
-      }),
-    ]);
+  const [
+    { data, error },
+    { data: riskData, error: riskError },
+    { data: waitingData, error: waitingError },
+  ] = await Promise.all([
+    supabase.rpc("get_project_dashboard_snapshot", {
+      target_organization_id: organizationId,
+      target_project_id: projectId,
+    }),
+    supabase.rpc("get_project_delivery_risks", {
+      target_organization_id: organizationId,
+      target_project_id: projectId,
+    }),
+    supabase.rpc("project_review_queue", { target_project_id: projectId }),
+  ]);
   const firstError = dashboardError(error);
   if (firstError) {
     throw firstError;
@@ -116,6 +124,10 @@ async function loadDashboardSnapshot(
           })),
     tasks,
     totalTaskCount: Number(row.total_task_count),
+    waitingForReview:
+      waitingError || !Array.isArray(waitingData)
+        ? undefined
+        : (waitingData as WaitingPullRequestRow[]).map(waitingFromRow),
   };
 }
 

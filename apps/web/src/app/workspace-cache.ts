@@ -1,3 +1,4 @@
+import type { WaitingPullRequest } from "../features/dashboard/waiting-for-review.js";
 export interface CachedOrganization {
   id: string;
   name: string;
@@ -39,6 +40,7 @@ export interface CachedDashboardSnapshot {
     title: string;
   }>;
   totalTaskCount: number;
+  waitingForReview?: WaitingPullRequest[];
 }
 
 // Keep the original storage namespace so existing browser workspaces survive
@@ -152,6 +154,15 @@ function dashboardCacheKey(
   return `${DASHBOARD_KEY_PREFIX}${userId}.${organizationId}.${projectId}`;
 }
 
+function isWaitingPullRequest(value: unknown): value is WaitingPullRequest {
+  return (
+    isRecord(value) &&
+    typeof value.number === "number" &&
+    typeof value.repositoryId === "string" &&
+    typeof value.waitingSince === "string"
+  );
+}
+
 export function readDashboardSnapshot(
   userId: string,
   organizationId: string,
@@ -233,6 +244,9 @@ export function readDashboardSnapshot(
         risks: normalizedRisks,
         tasks: normalizedTasks,
         totalTaskCount,
+        waitingForReview: Array.isArray(value.waitingForReview)
+          ? value.waitingForReview.filter(isWaitingPullRequest)
+          : undefined,
       }
     : null;
 }

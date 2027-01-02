@@ -1,0 +1,50 @@
+.automation,
+.automation-slack {
+  display: grid;
+  gap: 1rem;
+}
+
+.automation-slack {
+  border-top: 1px solid var(--line);
+  max-width: 34rem;
+  padding-top: 1rem;
+}
+
+.automation-slack h3 {
+  font-size: 1rem;
+}
+
+.automation-slack a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.automation-choice {
+  align-items: start;
+  cursor: pointer;
+  display: flex;
+  gap: 0.7rem;
+}
+
+.automation-choice input {
+  accent-color: var(--spruce-700);
+  flex: none;
+  height: 1.1rem;
+  margin: 0.2rem 0 0;
+  width: 1.1rem;
+}
+
+.automation-choice > span {
+  display: grid;
+}
+
+.automation-choice > span > span {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.automation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

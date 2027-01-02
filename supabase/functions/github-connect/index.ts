@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { importHistory } from "./import.ts";
+
 type JsonRecord = Record<string, unknown>;
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -479,8 +481,46 @@ Deno.serve(async (request) => {
     );
   }
 
+  // The connection already works, so a failed import must not undo it.
+  let importedEvents: number | null = null;
+  try {
+    importedEvents = await importHistory(
+      async (path) => {
+        const response = await githubRequest(path, githubAccessToken);
+        if (!response.ok) return [];
+        const list = (await response.json()) as unknown;
+        return Array.isArray(list) ? list.filter(isRecord) : [];
+      },
+      {
+        existing: (urls) =>
+          admin
+            .from("delivery_objects")
+            .select("id, kind, metadata, status, url")
+            .eq("organization_id", project.organization_id)
+            .eq("project_id", project.id)
+            .in("url", urls)
+            .limit(1000),
+        ingest: (events) =>
+          admin.rpc("ingest_github_delivery", {
+            target_delivery_id: `import:${repository.id}:${crypto.randomUUID()}`,
+            target_event_type: "import",
+            target_normalized_events: events,
+            target_payload: { source: "import" },
+            target_repository_id: repository.id,
+          }),
+        updateMetadata: (id, metadata) =>
+          admin.from("delivery_objects").update({ metadata }).eq("id", id),
+      },
+      `/repos/${encodeURIComponent(parsedRepository.owner)}/${encodeURIComponent(parsedRepository.repository)}`,
+      defaultBranch,
+    );
+  } catch {
+    importedEvents = null;
+  }
+
   return jsonResponse(request, {
     connected: true,
+    imported_events: importedEvents,
     repository: {
       default_branch: repository.default_branch,
       id: repository.id,

@@ -11,11 +11,17 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  filterFromParams,
+  NO_FILTER,
+} from "../apps/web/src/features/activity/activity-filter.js";
+import { groupDeliveries } from "../apps/web/src/features/activity/delivery-groups.js";
 import { ActivityWorkspace } from "../apps/web/src/features/activity/activity-workspace.js";
 import {
   branchNames,
   createDeliveryRepository,
   deliveryFromRow,
+  filterDeliveries,
   pullRequestsInState,
   type DeliveryRepository,
   type DeliveryRow,
@@ -45,6 +51,7 @@ function row(values: Partial<DeliveryRow> = {}): DeliveryRow {
 function setup(
   rows: DeliveryRow[],
   connection = { connected: true, needsReconnect: false },
+  link = "/app/activity",
 ) {
   const list = vi.fn<DeliveryRepository["list"]>(async () => ({
     deliveries: rows
@@ -54,12 +61,16 @@ function setup(
   }));
   let handlers: ProjectRealtimeHandlers | undefined;
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[link]}>
       <ActivityWorkspace
         repository={{
-          branches: async () => ["feature/RA-42", "main"],
           connection: async () => connection,
           list,
+          options: async () => ({
+            bases: ["main", "develop"],
+            branches: ["feature/RA-42", "main"],
+            people: ["octocat", "hubot"],
+          }),
         }}
         scope={{ organizationId: "organization-1", projectId: "project-1" }}
         subscribe={(_projectId, _tables, nextHandlers) => {
@@ -100,7 +111,7 @@ describe("live GitHub activity", () => {
       row({ id: "2", kind: "check_run", metadata: { name: "Unit tests" } }),
     );
     act(() => handlers()?.onChange());
-    expect(await screen.findByText("Unit tests")).toBeTruthy();
+    expect(await screen.findByText(/^Latest: Unit tests/u)).toBeTruthy();
   });
 
   it("requests only the selected kind", async () => {
@@ -219,7 +230,12 @@ describe("live GitHub activity", () => {
   it("finds a branch under both stored names and pages the results", async () => {
     const calls: unknown[][] = [];
     const rows = [1, 2, 3].map((number) =>
-      row({ id: `pr-${number}`, metadata: { number }, status: "merged" }),
+      row({
+        id: `pr-${number}`,
+        metadata: { number },
+        ref: "main",
+        status: "merged",
+      }),
     );
     const query: unknown = new Proxy(
       {},
@@ -239,11 +255,168 @@ describe("live GitHub activity", () => {
     } as unknown as Parameters<typeof createDeliveryRepository>[0]);
     const page = await repository.list(
       { organizationId: "organization-1", projectId: "project-1" },
-      { branch: "main", kind: "pull_request", limit: 2, state: "merged" },
+      {
+        ...NO_FILTER,
+        branch: "main",
+        kind: "pull_request",
+        limit: 2,
+        state: "merged",
+      },
     );
     expect(calls).toContainEqual(["in", "ref", ["main", "refs/heads/main"]]);
     expect(page.deliveries.map(({ id }) => id)).toEqual(["pr-1", "pr-2"]);
     expect(page.hasMore).toBe(true);
+  });
+
+  it("shows one expandable row for a pull request", async () => {
+    setup([
+      row({
+        actor_login: "hubot",
+        id: "check",
+        kind: "check_run",
+        metadata: { name: "Unit tests" },
+        ref: "feature/RA-42",
+        status: "success",
+      }),
+      row({ id: "merged", status: "merged" }),
+      row({ id: "other", kind: "commit", metadata: { title: "Docs" } }),
+      row({ id: "opened" }),
+      row({
+        id: "main",
+        kind: "commit",
+        metadata: { title: "Release notes" },
+        ref: "refs/heads/main",
+      }),
+    ]);
+    const toggle = await screen.findByRole("button", {
+      name: "Show 4 updates",
+    });
+    expect(screen.getByText("Merged")).toBeTruthy();
+    expect(screen.getByText("Release notes")).toBeTruthy();
+    expect(screen.queryByText("Unit tests")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByText("Unit tests")).toBeTruthy();
+    expect(screen.getByText("Docs")).toBeTruthy();
+  });
+
+  it("separates pull requests that reuse a branch or a number", () => {
+    const at = (hour: number) => `2026-12-01T${hour}:00:00Z`;
+    const event = (
+      id: string,
+      hour: number,
+      number: number | null,
+      repository_id = "one",
+    ) =>
+      deliveryFromRow(
+        row({
+          id,
+          kind: number === null ? "commit" : "pull_request",
+          metadata: { number: number ?? undefined },
+          occurred_at: at(hour),
+          ref: "develop",
+          repository_id,
+        }),
+      )!;
+    const groups = groupDeliveries([
+      event("late", 22, null),
+      event("second", 20, 2),
+      event("between", 18, null),
+      event("first", 16, 1),
+      event("early", 14, null),
+      event("elsewhere", 12, 1, "two"),
+    ]);
+    expect(groups.map(({ updates }) => updates.map(({ id }) => id))).toEqual([
+      ["late", "second", "between"],
+      ["first", "early"],
+      ["elsewhere"],
+    ]);
+  });
+
+  it("finds a merged pull request by its author", () => {
+    const merged = deliveryFromRow(
+      row({
+        actor_login: "hubot",
+        metadata: { author: "octocat", base: "main", number: 18, title: "Pay" },
+        occurred_at: "2026-12-05T12:00:00Z",
+        status: "merged",
+      }),
+    )!;
+    const found = (values: Partial<typeof NO_FILTER>) =>
+      filterDeliveries([merged], { ...NO_FILTER, ...values }).length;
+    expect(found({ person: "octocat", state: "merged" })).toBe(1);
+    expect(found({ person: "hubot", state: "merged" })).toBe(1);
+    expect(found({ person: "someone", state: "merged" })).toBe(0);
+    expect(found({ search: "#18" })).toBe(1);
+    expect(found({ search: "1" })).toBe(0);
+    expect(found({ search: "pAy" })).toBe(1);
+    expect(found({ base: "develop" })).toBe(0);
+    expect(found({ from: "2026-12-04", to: "2026-12-06" })).toBe(1);
+    expect(found({ to: "2026-12-03" })).toBe(0);
+  });
+
+  it("reads filters from the link and ignores unknown values", async () => {
+    const { list } = setup(
+      [row()],
+      undefined,
+      "/app/activity?kind=pull_request&status=open&into=main&q=pay&from=2026-12-01",
+    );
+    await vi.waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          base: "main",
+          from: "2026-12-01",
+          kind: "pull_request",
+          search: "pay",
+          state: "open",
+        }),
+      ),
+    );
+    expect(
+      filterFromParams(
+        new URLSearchParams("kind=secrets&status=open&into=main&from=today"),
+      ),
+    ).toEqual(NO_FILTER);
+  });
+
+  it("searches after typing stops", async () => {
+    const { list } = setup([row()]);
+    await screen.findByText("#18 Improve checkout");
+    fireEvent.change(
+      screen.getByLabelText("Search by title or pull request number"),
+      { target: { value: "check" } },
+    );
+    await vi.waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ search: "check" }),
+      ),
+    );
+  });
+
+  it("treats search text literally in the database query", async () => {
+    const calls: unknown[][] = [];
+    const query: unknown = new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          name === "then"
+            ? (resolve: (value: unknown) => void) =>
+                resolve({ data: [], error: null })
+            : (...args: unknown[]) => {
+                calls.push([name, ...args]);
+                return query;
+              },
+      },
+    );
+    const repository = createDeliveryRepository({
+      from: () => query,
+    } as unknown as Parameters<typeof createDeliveryRepository>[0]);
+    const scope = { organizationId: "o", projectId: "p" };
+    await repository.list(scope, { ...NO_FILTER, limit: 2, search: "100%_a" });
+    await repository.list(scope, { ...NO_FILTER, limit: 2, search: "#18" });
+    expect(calls).toContainEqual(["ilike", "metadata->>title", "%100\\%\\_a%"]);
+    expect(calls).toContainEqual(["eq", "metadata->>number", "18"]);
   });
 
   it("explains missing and unverified repository connections", async () => {

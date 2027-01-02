@@ -1,34 +1,36 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useAuth } from "../app/auth-context.js";
 import { useOrganization } from "../app/organization-context.js";
 import { useProject } from "../app/project-context.js";
 import {
+  NO_FILTER,
+  useActivityFilter,
+} from "../features/activity/activity-filter.js";
+import {
   ActivityFilters,
   ActivityWorkspace,
-  DeliveryList,
-  NO_FILTER,
+  FilteredDeliveries,
   NoMatches,
 } from "../features/activity/activity-workspace.js";
 import { demoActivity } from "../features/activity/demo-deliveries.js";
 import {
   branchNames,
-  pullRequestsInState,
+  filterDeliveries,
 } from "../features/activity/delivery-repository.js";
 import "../features/activity/activity.css";
 
 function DemoActivity() {
   const [deliveries] = useState(demoActivity);
-  const [filter, setFilter] = useState(NO_FILTER);
-  const { branch, kind, state } = filter;
+  const [filter, setFilter] = useActivityFilter();
   const ofKind = deliveries.filter(
-    (delivery) => !kind || delivery.kind === kind,
+    ({ kind }) => !filter.kind || kind === filter.kind,
   );
-  const onBranch = ofKind.filter(
-    (delivery) => !branch || delivery.ref === branch,
-  );
-  const shown = state ? pullRequestsInState(onBranch, state) : onBranch;
+  const unique = (values: Array<string | null>) => [
+    ...new Set(values.filter((value) => value !== null)),
+  ];
+  const shown = filterDeliveries(deliveries, filter);
 
   return (
     <div className="delivery-workspace">
@@ -37,12 +39,20 @@ function DemoActivity() {
         GitHub activity.
       </p>
       <ActivityFilters
-        branches={branchNames(ofKind)}
         onChange={setFilter}
+        options={{
+          bases: unique(ofKind.map(({ base }) => base)),
+          branches: branchNames(ofKind),
+          people: unique(ofKind.map(({ actor }) => actor)),
+        }}
         value={filter}
       />
       <section className="activity-panel">
-        {shown.length > 0 ? <DeliveryList deliveries={shown} /> : <NoMatches />}
+        {shown.length > 0 ? (
+          <FilteredDeliveries deliveries={shown} filter={filter} />
+        ) : (
+          <NoMatches />
+        )}
       </section>
     </div>
   );
@@ -52,6 +62,16 @@ export function ActivityPage() {
   const { isDemoMode } = useAuth();
   const { selectedOrganizationId } = useOrganization();
   const { isLoading, project } = useProject();
+  const [, setFilter] = useActivityFilter();
+  const shownProjectId = useRef(project.id);
+
+  // Another project has other branches and people.
+  useEffect(() => {
+    if (shownProjectId.current && project.id !== shownProjectId.current) {
+      setFilter(NO_FILTER);
+    }
+    shownProjectId.current = project.id;
+  }, [project.id, setFilter]);
 
   return (
     <section aria-labelledby="activity-title">

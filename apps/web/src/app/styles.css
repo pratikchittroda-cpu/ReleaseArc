@@ -2039,6 +2039,11 @@ textarea.pp-input {
 
 /* On small screens the form matters more than the drawing. */
 @media (max-width: 900px) {
+  /* The name sits on the dark panel, so the panel must start at the top. */
+  .auth-content:has(.auth-card) {
+    align-items: start;
+  }
+
   .auth-card-intro .auth-arc {
     display: none;
   }

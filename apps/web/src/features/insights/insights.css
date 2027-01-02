@@ -1,0 +1,144 @@
+.insights {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.insights h2 {
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+}
+
+.insights h3 {
+  font-size: 0.95rem;
+  margin-bottom: 0.35rem;
+}
+
+.insight-figures {
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 1rem 2rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1rem 0 1.25rem;
+  padding-bottom: 1.25rem;
+}
+
+.insight-figures dt,
+.insight-figures span,
+.insight-stage-name span,
+.insight-stage-measure p,
+.insight-list time,
+.insight-list li > span:last-child,
+.insight-notes {
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.insight-figures dd {
+  display: grid;
+  margin: 0;
+}
+
+.insight-figures strong {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.insight-columns {
+  display: grid;
+  gap: 1.5rem 2.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.insight-list,
+.insight-stages,
+.insight-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.insight-list li {
+  align-items: baseline;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+}
+
+.insight-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.insight-list li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.insight-list li > :last-child {
+  flex: none;
+}
+
+.insights a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.insight-stages {
+  display: grid;
+  gap: 1.35rem;
+  margin: 1.25rem 0;
+}
+
+.insight-stages li {
+  align-items: start;
+  display: grid;
+  gap: 0.4rem 2rem;
+  grid-template-columns: 17rem minmax(0, 1fr);
+}
+
+.insight-stage-name {
+  display: grid;
+}
+
+/* The label sits after the bar, so the bar may use most of the row only. */
+.insight-track {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+  padding-right: 6.5rem;
+}
+
+.insight-track strong {
+  margin-right: -6.5rem;
+  white-space: nowrap;
+}
+
+.insight-bar {
+  background: var(--spruce-600);
+  border-radius: 0 4px 4px 0;
+  height: 1.15rem;
+}
+
+.insight-notes {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 0.9rem;
+}
+
+@media (max-width: 760px) {
+  .insight-columns,
+  .insight-stages li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .insight-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -17,6 +17,7 @@ import { AuthCallbackPage } from "../pages/auth-callback-page.js";
 import { BoardPage } from "../pages/board-page.js";
 import { BacklogPage } from "../pages/backlog-page.js";
 import { DashboardPage } from "../pages/dashboard-page.js";
+import { InsightsPage } from "../pages/insights-page.js";
 import { LandingPage } from "../pages/landing-page.js";
 import { LoginPage } from "../pages/login-page.js";
 import { NotFoundPage } from "../pages/not-found-page.js";
@@ -72,6 +73,7 @@ export function createAppRoutes({
                   children: [
                     { index: true, element: <DashboardPage /> },
                     { path: "activity", element: <ActivityPage /> },
+                    { path: "insights", element: <InsightsPage /> },
                     { path: "notifications", element: <NotificationsPage /> },
                     { path: "board", element: <BoardPage /> },
                     { path: "backlog", element: <BacklogPage /> },

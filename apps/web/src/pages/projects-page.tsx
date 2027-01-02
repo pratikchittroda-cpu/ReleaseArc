@@ -18,6 +18,7 @@ import { supabase, supabaseAuthConfig } from "../app/auth-client.js";
 import { useAuth } from "../app/auth-context.js";
 import { useOrganization } from "../app/organization-context.js";
 import { useProject } from "../app/project-context.js";
+import { ProjectAutomation } from "../features/automation/project-automation.js";
 import { subscribeToProject } from "../features/activity/project-realtime.js";
 import {
   clearPendingConnection,
@@ -645,10 +646,14 @@ export function ProjectsPage() {
     setIsBusy(false);
     setGithubConnectionState("connected");
     setRepositoryForm(emptyRepository);
+    const connectedMessage = data?.webhook?.created
+      ? "GitHub connected and webhook created automatically."
+      : "GitHub connected and webhook configuration refreshed.";
+    const imported = Number(data?.imported_events ?? 0);
     setMessage(
-      data?.webhook?.created
-        ? "GitHub connected and webhook created automatically."
-        : "GitHub connected and webhook configuration refreshed.",
+      imported > 0
+        ? `${connectedMessage} Imported ${imported} past events.`
+        : connectedMessage,
     );
     await loadProjectDetails(project.id);
   }
@@ -1034,7 +1039,7 @@ export function ProjectsPage() {
                           </strong>
                           <span>
                             {githubConnectionState === "connected"
-                              ? "Future pull requests, reviews, checks, deployments, and releases will be delivered here."
+                              ? "New pull requests, reviews, checks, deployments, and releases are delivered here."
                               : "Use your connected GitHub account to finish this setup without copying secrets or opening repository settings."}
                           </span>
                         </div>
@@ -1155,6 +1160,15 @@ export function ProjectsPage() {
                   )}
                 </CardContent>
               </Card>
+
+              {githubRepository && selectedOrganizationId ? (
+                <ProjectAutomation
+                  canAdminister={canAdministerOrganization}
+                  key={project.id}
+                  organizationId={selectedOrganizationId}
+                  projectId={project.id}
+                />
+              ) : null}
 
               <Card>
                 <CardHeader>

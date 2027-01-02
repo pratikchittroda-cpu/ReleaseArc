@@ -14,6 +14,12 @@ const icons = {
     { d: "M9 3v18", move: "slide-1" },
     { d: "M15 3v18", move: "slide-2" },
   ],
+  insights: [
+    { d: "M4 3v18", move: "draw" },
+    { d: "M8 7h12", move: "draw" },
+    { d: "M8 12h7", move: "draw" },
+    { d: "M8 17h10", move: "draw-late" },
+  ],
   notifications: [
     {
       body: true,
